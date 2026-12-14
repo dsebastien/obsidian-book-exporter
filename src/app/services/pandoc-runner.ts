@@ -167,24 +167,34 @@ function clampDepth(value: number): number {
  * overriding their explicit choice with the plugin default.
  */
 function definesVar(extras: string[], name: string): boolean {
-    const equals = `${name}=`
-    // `geometry` is pinned as `-V geometry:margin=...`, so a `name:` prefix
-    // also counts as "the user already set this variable".
-    const colon = `${name}:`
-    const matchesValue = (v: string): boolean =>
-        v === name || v.startsWith(equals) || v.startsWith(colon)
+    return explicitVariable(extras, name) !== undefined
+}
+
+/** Reads the value in a Pandoc -V / --variable argument. */
+function explicitVariable(extras: string[], name: string): string | undefined {
     for (let i = 0; i < extras.length; i++) {
         const arg = extras[i]!
+        let definition: string | undefined
         if (arg === '-V' || arg === '--variable') {
-            const next = extras[i + 1]
-            if (next !== undefined && matchesValue(next)) return true
+            definition = extras[++i]
+        } else if (arg.startsWith('-V')) {
+            definition = arg.slice(2).trimStart()
+        } else if (arg.startsWith('--variable=') || arg.startsWith('--variable ')) {
+            definition = arg.slice('--variable='.length).trimStart()
         }
-        if (arg.startsWith(`-V${name}=`) || arg.startsWith(`-V ${name}=`)) return true
-        if (arg.startsWith(`-V${name}:`) || arg.startsWith(`-V ${name}:`)) return true
-        if (arg.startsWith(`--variable=${name}=`) || arg.startsWith(`--variable ${name}=`))
-            return true
+        if (definition === name) return ''
+        if (definition?.startsWith(`${name}=`) || definition?.startsWith(`${name}:`)) {
+            return definition.slice(name.length + 1)
+        }
     }
-    return false
+    return undefined
+}
+
+/** The Typst cover precedes Pandoc's template, so it needs the body paper size explicitly. */
+export function resolveTypstCoverPaper(book: ParsedBook, settings: PluginSettings): string {
+    const override = explicitVariable(book.overrides.pandocExtraArgs ?? [], 'papersize')
+    // Pandoc's Typst template defaults to US Letter when papersize is omitted.
+    return override ?? (typstPaper(book.overrides.pageSize ?? settings.pageSize) || 'us-letter')
 }
 
 /**

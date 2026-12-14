@@ -155,13 +155,13 @@ describe('CITEPROC_TYPST_FILTER', () => {
 
 describe('buildTypstCoverHeader (issue #29)', () => {
     it('emits a zero-margin full-bleed image page', () => {
-        const out = buildTypstCoverHeader('cover.png')
-        expect(out).toContain('#page(margin: 0pt)[')
+        const out = buildTypstCoverHeader('cover.png', 'a5')
+        expect(out).toContain('#page(paper: "a5", margin: 0pt)[')
         expect(out).toContain('#image("cover.png", width: 100%, height: 100%, fit: "cover")')
     })
 
     it('escapes quotes and backslashes in the path', () => {
-        const out = buildTypstCoverHeader('a"b\\c.png')
+        const out = buildTypstCoverHeader('a"b\\c.png', 'a5')
         expect(out).toContain('#image("a\\"b\\\\c.png"')
     })
 })
@@ -288,7 +288,7 @@ describe('buildHtmlCss (issue #36)', () => {
     })
 })
 
-describe('ManuscriptCompiler heading levels (issue #53)', () => {
+describe('ManuscriptCompiler headings and page layout', () => {
     function makeFile(p: string): TFile {
         const name = p.split('/').pop() ?? p
         const dot = name.lastIndexOf('.')
@@ -360,4 +360,38 @@ describe('ManuscriptCompiler heading levels (issue #53)', () => {
         // auto TOC depth (deepest original level = 3) now reaches.
         expect(md).toMatch(/^### Inside heading$/m)
     })
+
+    it('emits an executable Typst page break before a new part', async () => {
+        const twoParts: ParsedBook = {
+            ...book,
+            overrides: { pageBreakPerChapter: true },
+            sections: [...book.sections, section(2, 'Part II')]
+        }
+        const md = await compileToText(twoParts, { 'note.md': 'First chapter body' })
+        expect(md).toContain('```{=typst}\n#pagebreak(to: "odd")\n```')
+    })
+
+    const covers: { overrides: BookExportOverrides; paper: string }[] = [
+        { overrides: { pageSize: 'a5' }, paper: 'a5' },
+        {
+            overrides: { pageSize: 'a5', pandocExtraArgs: ['--variable=papersize=us-legal'] },
+            paper: 'us-legal'
+        },
+        { overrides: {}, paper: 'us-letter' }
+    ]
+    for (const { overrides, paper } of covers) {
+        it(`sets the Typst cover paper to ${paper}`, async () => {
+            const tempDir = await makeTempDir()
+            const cover = path.join(tempDir, 'cover.png')
+            await fs.writeFile(cover, 'PNGDATA', 'utf8')
+            const compiler = new ManuscriptCompiler(appWith({}), DEFAULT_SETTINGS)
+            const compiled = await compiler.compile(
+                { ...makeBook({ coverPath: cover }), overrides },
+                tempDir
+            )
+            expect(await fs.readFile(compiled.coverHeaderTypstPath!, 'utf8')).toContain(
+                `#page(paper: "${paper}", margin: 0pt)[`
+            )
+        })
+    }
 })
