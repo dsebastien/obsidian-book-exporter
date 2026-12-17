@@ -19,6 +19,7 @@ import {
     stripObsidianComments,
     stripSkippedSections
 } from '../../utils/markdown'
+import { resolveTypstCoverPaper } from './pandoc-runner'
 
 export interface CompiledManuscript {
     /** Absolute path of the combined `.md` file. */
@@ -175,7 +176,8 @@ export class ManuscriptCompiler {
         const coverRel = await copyCoverAsset(book.metadata.coverPath, tempDir)
         if (coverRel !== undefined) {
             coverHeaderTypstPath = path.join(tempDir, 'cover-header.typ')
-            await fs.writeFile(coverHeaderTypstPath, buildTypstCoverHeader(coverRel), 'utf8')
+            const paper = resolveTypstCoverPaper(book, this.settings)
+            await fs.writeFile(coverHeaderTypstPath, buildTypstCoverHeader(coverRel, paper), 'utf8')
             coverHeaderLatexPath = path.join(tempDir, 'cover-header.tex')
             await fs.writeFile(coverHeaderLatexPath, buildLatexCoverHeader(coverRel), 'utf8')
             coverBeforeBodyHtmlPath = path.join(tempDir, 'cover-before-body.html')
@@ -464,14 +466,14 @@ const PAGE_BREAK_CHAPTER = [
 
 /**
  * Page break + blank-page-on-recto before a part. Format-conditional raw
- * blocks: typst gets `pagebreak(to: "odd")`, LaTeX gets `\cleardoublepage`,
+ * blocks: Typst gets `#pagebreak(to: "odd")`, LaTeX gets `\cleardoublepage`,
  * HTML gets a `page-break-before: always` div. Pandoc emits only the block
  * matching the active output format.
  */
 const PAGE_BREAK_PART = [
     '',
     '```{=typst}',
-    'pagebreak(to: "odd")',
+    '#pagebreak(to: "odd")',
     '```',
     '',
     '```{=latex}',
@@ -1024,13 +1026,12 @@ export async function copyCitationAssets(
  * cover as the very first page. Pandoc's Typst template wraps the body in
  * `#show: doc => conf(...)`, so anything emitted *before* that show rule (which
  * is exactly where `--include-in-header` lands) renders ahead of the generated
- * title page. The page gets zero margin and the image fills it (`fit: "cover"`
- * crops to the page rather than letterboxing); the scoped `#page(margin: 0pt)`
- * does not affect later pages. See issue #29.
+ * title page. The scoped `#page` matches the body's paper size with zero
+ * margin and fills the sheet using `fit: "cover"`. See issue #29.
  */
-export function buildTypstCoverHeader(relativeImagePath: string): string {
+export function buildTypstCoverHeader(relativeImagePath: string, paper: string): string {
     return [
-        '#page(margin: 0pt)[',
+        `#page(paper: ${typstStringLiteral(paper)}, margin: 0pt)[`,
         `  #image(${typstStringLiteral(relativeImagePath)}, width: 100%, height: 100%, fit: "cover")`,
         ']',
         ''

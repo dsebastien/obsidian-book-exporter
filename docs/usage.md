@@ -82,6 +82,10 @@ book_export:
 | `csl`            | optional    | Vault-relative path, absolute path, or `[[wikilink]]` of a CSL stylesheet — controls citation rendering style. Pandoc has a usable default.                                                                                                                                                                                         |
 | `book_export`    | optional    | Per-book overrides — see [Configuration](configuration.md).                                                                                                                                                                                                                                                                         |
 
+In a Typst PDF, the cover uses the same paper size as the rest of the book.
+Use cover artwork with the paper's aspect ratio to keep its edges visible.
+The full-bleed cover crops artwork that has a different aspect ratio.
+
 ## Commands
 
 | Command                            | What it does                                                                                                                        |
@@ -109,7 +113,7 @@ Beyond the command palette, you can export without leaving the note: click the *
 4. Copies referenced images into a `_resources/` folder next to the manuscript.
 5. Inserts page breaks when **page break per chapter** is enabled:
     - Each chapter starts on a new page (`\newpage`).
-    - When the manifest uses two heading levels (e.g. H2 = parts, H3 = chapters), each new part starts on a fresh **right-hand (recto) page** — leaving the verso blank when needed. Implemented via format-conditional raw blocks: Typst `pagebreak(to: "odd")`, LaTeX `\cleardoublepage`, EPUB / weasyprint CSS `page-break-before: always`.
+    - When the manifest uses two heading levels (e.g. H2 = parts, H3 = chapters), each new part starts on a fresh **right-hand (recto) page** — leaving the verso blank when needed. Implemented via format-conditional raw blocks: Typst `#pagebreak(to: "odd")`, LaTeX `\cleardoublepage`, EPUB / weasyprint CSS `page-break-before: always`.
 6. Applies **front matter** numbering when `book_export.front_matter_sections` is set: the listed top-level sections are numbered with lowercase roman numerals, and the first body-matter section resets to arabic `1`. Works across Typst, LaTeX, and weasyprint (see [Configuration](configuration.md#per-book-overrides-book_export)).
 7. Applies **page setup** (page size, margin, line spacing, base font size) from settings or per-book overrides, translated to the right mechanism per engine.
 8. Injects a small Typst preamble that styles block quotes (left rule, italicized body) so quotes render cleanly in PDF without LaTeX. Pandoc's `+smart` reader extension also turns straight quotes into curly quotes throughout.
