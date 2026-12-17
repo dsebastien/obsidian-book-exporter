@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.2.0](https://github.com/dsebastien/obsidian-book-exporter/compare/1.1.2...1.2.0) (2026-12-17)
+
+### New
+
+- **Your own PDF templates.** Give pandoc your own Typst, LaTeX or HTML template. Set one per book with `template:` in the `book_export` block, or one for each engine family in **Settings → PDF templates**. The guide explains what a template must keep so the cover, citations and page setup still work. ([#39](https://github.com/dsebastien/obsidian-book-exporter/issues/39))
+- **Clear messages about missing fonts.** When a PDF font is not installed, Typst uses another font and says nothing visible. The plugin now tells you which font is missing and which setting to change: when Obsidian starts, after an export, and in the error hint when an export fails. ([#34](https://github.com/dsebastien/obsidian-book-exporter/issues/34))
+- **An example vault.** The `example-vault` folder holds a small book (manifest, chapters, an image, a cover and a bibliography) that exports to EPUB and PDF. Open it to see a working setup. ([#48](https://github.com/dsebastien/obsidian-book-exporter/issues/48))
+
+### Fixed
+
+- The PDF cover is no longer cut off. The cover page now has the same page size as the rest of the book, and the whole image shows. If the image does not have the shape of the page, it is centred with blank bands. ([#65](https://github.com/dsebastien/obsidian-book-exporter/issues/65))
+- `pagebreak(to: «odd»)` no longer appears as text in Typst PDFs that have parts. ([#65](https://github.com/dsebastien/obsidian-book-exporter/issues/65))
+- A failed export no longer leaves temporary files behind. ([#41](https://github.com/dsebastien/obsidian-book-exporter/issues/41))
+
 ## [1.1.2](https://github.com/dsebastien/obsidian-book-exporter/compare/1.1.1...1.1.2) (2026-12-15)
 
 ### Fixed
@@ -232,6 +246,7 @@ nothing in CI renders it.
 
 * emit chapter page breaks as format-conditional raw blocks ([860c8e2](https://github.com/dsebastien/obsidian-book-exporter/commit/860c8e216ce3ab69821110fec93ec7911930ca1c))
 * PDF export — URL embeds become links, mainfont/monofont set for Typst ([9aa5ce3](https://github.com/dsebastien/obsidian-book-exporter/commit/9aa5ce30749505a4249c027d55ebb7efb0e6eb01))
+
 
 
 
