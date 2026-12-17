@@ -14,7 +14,8 @@ import {
     normaliseFontSize,
     typstPaper,
     latexPaper,
-    classifyPandocError
+    classifyPandocError,
+    resolveTypstPaper
 } from './pandoc-runner'
 import type { CompiledManuscript } from './manuscript-compiler'
 
@@ -225,6 +226,30 @@ describe('page-size helpers (issue #40)', () => {
         expect(normaliseFontSize('11.5')).toBe('11.5pt')
         expect(normaliseFontSize('11pt')).toBe('11pt')
         expect(normaliseFontSize('')).toBe('')
+    })
+})
+
+describe('resolveTypstPaper (issue #65)', () => {
+    it('uses the per-book page size, then the setting', () => {
+        expect(resolveTypstPaper(makeBook({ pageSize: 'A5' }), makeSettings())).toBe('a5')
+        expect(resolveTypstPaper(makeBook(), makeSettings({ pageSize: 'letter' }))).toBe(
+            'us-letter'
+        )
+    })
+
+    it("falls back to the pandoc Typst template's us-letter", () => {
+        expect(resolveTypstPaper(makeBook(), makeSettings({ pageSize: '' }))).toBe('us-letter')
+    })
+
+    it('honours a papersize pinned in pandoc_extra_args, last one wins', () => {
+        const book = makeBook({
+            pageSize: 'a5',
+            pandocExtraArgs: ['-V', 'papersize=a4', '--variable=papersize=b5']
+        })
+        expect(resolveTypstPaper(book, makeSettings())).toBe('b5')
+        expect(
+            resolveTypstPaper(makeBook({ pandocExtraArgs: ['-Vpapersize=a6'] }), makeSettings())
+        ).toBe('a6')
     })
 })
 

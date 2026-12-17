@@ -9,6 +9,7 @@ import type {
     ParsedBook
 } from '../domain/book-manifest.intf'
 import type { PluginSettings } from '../types/plugin-settings.intf'
+import { resolveTypstPaper } from './pandoc-runner'
 import {
     FENCE_RE,
     convertThematicBreaksToPageBreaks,
@@ -175,7 +176,11 @@ export class ManuscriptCompiler {
         const coverRel = await copyCoverAsset(book.metadata.coverPath, tempDir)
         if (coverRel !== undefined) {
             coverHeaderTypstPath = path.join(tempDir, 'cover-header.typ')
-            await fs.writeFile(coverHeaderTypstPath, buildTypstCoverHeader(coverRel), 'utf8')
+            await fs.writeFile(
+                coverHeaderTypstPath,
+                buildTypstCoverHeader(coverRel, resolveTypstPaper(book, this.settings)),
+                'utf8'
+            )
             coverHeaderLatexPath = path.join(tempDir, 'cover-header.tex')
             await fs.writeFile(coverHeaderLatexPath, buildLatexCoverHeader(coverRel), 'utf8')
             coverBeforeBodyHtmlPath = path.join(tempDir, 'cover-before-body.html')
@@ -471,7 +476,7 @@ const PAGE_BREAK_CHAPTER = [
 const PAGE_BREAK_PART = [
     '',
     '```{=typst}',
-    'pagebreak(to: "odd")',
+    '#pagebreak(to: "odd")',
     '```',
     '',
     '```{=latex}',
@@ -1024,14 +1029,17 @@ export async function copyCitationAssets(
  * cover as the very first page. Pandoc's Typst template wraps the body in
  * `#show: doc => conf(...)`, so anything emitted *before* that show rule (which
  * is exactly where `--include-in-header` lands) renders ahead of the generated
- * title page. The page gets zero margin and the image fills it (`fit: "cover"`
- * crops to the page rather than letterboxing); the scoped `#page(margin: 0pt)`
- * does not affect later pages. See issue #29.
+ * title page. The template sets the paper size inside `conf`, so this page
+ * would otherwise get Typst's default A4 size: it takes the book's `paper`
+ * explicitly. The page gets zero margin and the whole image is shown
+ * (`fit: "contain"`, centred), so a cover whose ratio differs from the page
+ * is never cropped. The scoped `#page(...)` does not affect later pages. See
+ * issues #29 and #65.
  */
-export function buildTypstCoverHeader(relativeImagePath: string): string {
+export function buildTypstCoverHeader(relativeImagePath: string, paper: string): string {
     return [
-        '#page(margin: 0pt)[',
-        `  #image(${typstStringLiteral(relativeImagePath)}, width: 100%, height: 100%, fit: "cover")`,
+        `#page(paper: ${typstStringLiteral(paper)}, margin: 0pt)[`,
+        `  #align(center + horizon, image(${typstStringLiteral(relativeImagePath)}, width: 100%, height: 100%, fit: "contain"))`,
         ']',
         ''
     ].join('\n')
@@ -1047,9 +1055,9 @@ function typstStringLiteral(value: string): string {
  * engines) that renders a full-bleed cover as the very first page. Pandoc's
  * LaTeX template runs `\maketitle` before the body and `--include-before-body`
  * lands *after* it, so the cover is injected via an `\AtBeginDocument` hook —
- * which fires before `\maketitle` — using `eso-pic` to paint the image across
- * the whole sheet (edge to edge), then `\clearpage` to the title page. See
- * issue #29. (The book class places the title page on a recto, so a blank
+ * which fires before `\maketitle` — using `eso-pic` to paint the image,
+ * centred and scaled to fit the sheet with its ratio kept (never stretched or
+ * cropped), then `\clearpage` to the title page. See issues #29 and #65. (The book class places the title page on a recto, so a blank
  * verso may sit between the cover and the title page — conventional for print.)
  */
 export function buildLatexCoverHeader(relativeImagePath: string): string {
@@ -1061,7 +1069,7 @@ export function buildLatexCoverHeader(relativeImagePath: string): string {
         '\\usepackage{eso-pic}',
         '\\AtBeginDocument{%',
         '  \\thispagestyle{empty}%',
-        `  \\AddToShipoutPictureBG*{\\put(0,0){\\includegraphics[width=\\paperwidth,height=\\paperheight]{${relativeImagePath}}}}%`,
+        `  \\AddToShipoutPictureBG*{\\AtPageCenter{\\makebox[0pt]{\\raisebox{-0.5\\height}{\\includegraphics[width=\\paperwidth,height=\\paperheight,keepaspectratio]{${relativeImagePath}}}}}}%`,
         '  \\mbox{}\\clearpage%',
         '}',
         ''
@@ -1138,7 +1146,7 @@ export function buildHtmlCss(
         )
         lines.push('.book-cover { page: cover; break-after: page; }')
         lines.push(
-            '.book-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }'
+            '.book-cover img { display: block; width: 100%; height: 100%; object-fit: contain; }'
         )
     }
 
