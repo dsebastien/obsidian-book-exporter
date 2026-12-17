@@ -57,14 +57,40 @@ export interface BinaryProbeOptions {
  * `--version` (rare but possible with broken Wine wrappers etc.) would
  * otherwise stall the plugin's `onload`.
  */
-export function probeBinary(
+export async function probeBinary(
     bin: string,
     options: BinaryProbeOptions = {}
 ): Promise<BinaryProbeResult> {
+    const result = await runCapture(bin, ['--version'], options)
+    if (!result.ok) return { ok: false, error: result.error }
+    const firstLine = result.stdout.split(/\r?\n/, 1)[0]?.trim() ?? ''
+    return { ok: true, versionLine: firstLine.length > 0 ? firstLine : undefined }
+}
+
+export interface CaptureResult {
+    ok: boolean
+    /** Full stdout; empty when the command failed. */
+    stdout: string
+    /** Human-readable error message when the command failed. */
+    error?: string
+}
+
+/**
+ * Spawns `<bin> <args>` and captures stdout. Resolves (never rejects) with
+ * `ok: false` when the binary cannot start, exits non-zero, or exceeds the
+ * timeout (default 5s; the process is then killed). Used by the load-time
+ * probes, which must never block or break plugin load.
+ */
+export function runCapture(
+    bin: string,
+    args: string[],
+    options: BinaryProbeOptions = {}
+): Promise<CaptureResult> {
     const timeoutMs = options.timeoutMs ?? 5000
+    const command = [bin, ...args].join(' ')
     return new Promise((resolve) => {
         let settled = false
-        const finish = (result: BinaryProbeResult): void => {
+        const finish = (result: CaptureResult): void => {
             if (settled) return
             settled = true
             resolve(result)
@@ -72,12 +98,16 @@ export function probeBinary(
 
         let proc: ReturnType<typeof spawn>
         try {
-            proc = spawn(bin, ['--version'], {
+            proc = spawn(bin, args, {
                 stdio: ['ignore', 'pipe', 'pipe'],
                 env: options.env
             })
         } catch (err) {
-            finish({ ok: false, error: err instanceof Error ? err.message : String(err) })
+            finish({
+                ok: false,
+                stdout: '',
+                error: err instanceof Error ? err.message : String(err)
+            })
             return
         }
 
@@ -91,22 +121,24 @@ export function probeBinary(
             } catch {
                 // ignore
             }
-            finish({ ok: false, error: `Timed out after ${String(timeoutMs)}ms` })
+            finish({ ok: false, stdout: '', error: `Timed out after ${String(timeoutMs)}ms` })
         }, timeoutMs)
 
         proc.on('error', (err) => {
             window.clearTimeout(timer)
-            finish({ ok: false, error: err.message })
+            finish({ ok: false, stdout: '', error: err.message })
         })
         proc.on('close', (code) => {
             window.clearTimeout(timer)
             if (code === 0) {
-                const stdout = Buffer.concat(stdoutChunks).toString('utf8')
-                const firstLine = stdout.split(/\r?\n/, 1)[0]?.trim() ?? ''
-                finish({ ok: true, versionLine: firstLine.length > 0 ? firstLine : undefined })
+                finish({ ok: true, stdout: Buffer.concat(stdoutChunks).toString('utf8') })
                 return
             }
-            finish({ ok: false, error: `${bin} --version exited with code ${String(code)}` })
+            finish({
+                ok: false,
+                stdout: '',
+                error: `${command} exited with code ${String(code)}`
+            })
         })
     })
 }

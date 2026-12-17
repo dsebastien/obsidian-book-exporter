@@ -1,4 +1,6 @@
 import { TFile, type App } from 'obsidian'
+import * as path from 'node:path'
+import { expandHome } from '../../utils/expand-home'
 import type {
     BookExportOverrides,
     BookMetadata,
@@ -45,6 +47,10 @@ export class BookParser {
         const body = stripFrontmatter(raw)
 
         const overrides = extractOverrides(fm)
+        if (overrides.templateSource !== undefined) {
+            const templatePath = this.resolveLocalPath(overrides.templateSource, file)
+            if (templatePath !== undefined) overrides.templatePath = templatePath
+        }
         const skip = overrides.sectionsToSkip ?? this.settings.sectionsToSkip
         const cleanBody = stripSkippedSections(body, skip)
 
@@ -192,8 +198,8 @@ export class BookParser {
     }
 
     /**
-     * Resolves a frontmatter path-like value (used by `bibliography:` and
-     * `csl:`) into an absolute filesystem path. Accepts: vault-relative
+     * Resolves a frontmatter path-like value (used by `bibliography:`,
+     * `csl:` and `book_export.template`) into an absolute filesystem path. Accepts: vault-relative
      * paths, absolute paths, and Obsidian `[[wikilinks]]`. URLs are NOT
      * supported here — citation resources need to be local files for
      * pandoc-citeproc to read. Returns `undefined` when the value is
@@ -215,9 +221,8 @@ export class BookParser {
         if (linked instanceof TFile) {
             return this.toAbsolutePath(linked.path)
         }
-        if (stripped.startsWith('/') || /^[A-Za-z]:[\\/]/.test(stripped)) {
-            return stripped
-        }
+        const absolute = toAbsoluteFsPath(stripped)
+        if (absolute !== undefined) return absolute
         return undefined
     }
 
@@ -248,9 +253,8 @@ export class BookParser {
             return this.toAbsolutePath(linked.path)
         }
 
-        if (stripped.startsWith('/') || /^[A-Za-z]:[\\/]/.test(stripped)) {
-            return stripped
-        }
+        const absolute = toAbsoluteFsPath(stripped)
+        if (absolute !== undefined) return absolute
         return undefined
     }
 
@@ -352,6 +356,11 @@ function extractOverrides(fm: Record<string, unknown>): BookExportOverrides {
     const frontMatter = asStringList(r['front_matter_sections'])
     if (frontMatter.length > 0) overrides.frontMatterSections = frontMatter
 
+    const template = asString(r['template'])
+        ?.replace(/^\[\[|\]\]$/g, '')
+        .trim()
+    if (template !== undefined && template.length > 0) overrides.templateSource = template
+
     return overrides
 }
 
@@ -432,4 +441,16 @@ function trimBlankLines(lines: string[]): string[] {
     while (start < end && lines[start]!.trim().length === 0) start += 1
     while (end > start && lines[end - 1]!.trim().length === 0) end -= 1
     return lines.slice(start, end)
+}
+
+/**
+ * Returns the value as an absolute filesystem path, or `undefined` when it is
+ * not one. A leading `~/` or `~\` is expanded first. Accepts POSIX (`/...`),
+ * drive (`C:\...`, `C:/...`) and UNC (`\\server\share\...`) paths on any
+ * system, because one synced vault serves Windows, Linux and macOS.
+ */
+export function toAbsoluteFsPath(value: string): string | undefined {
+    const expanded = expandHome(value)
+    if (expanded.startsWith('/') || path.win32.isAbsolute(expanded)) return expanded
+    return undefined
 }

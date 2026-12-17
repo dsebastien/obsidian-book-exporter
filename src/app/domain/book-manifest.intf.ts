@@ -105,6 +105,18 @@ export interface BookExportOverrides {
      * ignore them. When undefined, the whole book is body matter.
      */
     frontMatterSections?: string[]
+    /**
+     * `book_export.template` as written in the frontmatter (wikilink brackets
+     * stripped). Kept so the validator can name a template that does not
+     * resolve.
+     */
+    templateSource?: string
+    /**
+     * Absolute filesystem path of the per-book pandoc template, resolved from
+     * {@link templateSource} like `bibliography:` (vault-relative path,
+     * wikilink, or absolute path). `undefined` when it does not resolve.
+     */
+    templatePath?: string
 }
 
 /**

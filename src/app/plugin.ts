@@ -16,7 +16,13 @@ import { BookExporterSettingTab } from './settings/settings-tab'
 import { registerCommands } from './commands/commands'
 import { log, setDebugLogging } from '../utils/log'
 import { probeBinary, resolveEngineBinary, ENGINE_INSTALL_HINT } from '../utils/binary-probe'
-import { buildSpawnEnv } from '../utils/spawn-env'
+import { buildSpawnEnv, type SpawnEnv } from '../utils/spawn-env'
+import {
+    buildMissingFontMessage,
+    decideFontWarning,
+    findMissingFonts,
+    listTypstFonts
+} from '../utils/typst-fonts'
 import { PreviewTempDirs } from '../utils/temp-dirs'
 import { registerWhatsNewView } from './whats-new'
 
@@ -62,7 +68,8 @@ export class BookExporterPlugin extends Plugin {
      * on `$PATH` (or at the pinned path), so a missing dependency surfaces as a
      * clear Notice on load instead of a cryptic error mid-export. Every engine
      * is probed — typst, weasyprint, xelatex, tectonic — via `<bin> --version`,
-     * using the same augmented `$PATH` the export will use. Never throws — the
+     * using the same augmented `$PATH` the export will use. When the engine is
+     * Typst, the configured fonts are checked too. Never throws — the
      * export commands still fail loudly if a binary disappears later.
      */
     private async runPreflightCheck(): Promise<void> {
@@ -94,6 +101,49 @@ export class BookExporterPlugin extends Plugin {
             log(`PDF engine probe failed (${engine}): ${probe.error ?? 'unknown'}`, 'warn')
         } else {
             log(`PDF engine OK (${engine}): ${probe.versionLine ?? 'reachable'}`, 'debug')
+            if (engine === 'typst') await this.checkTypstFonts(engineBin, env, settings)
+        }
+    }
+
+    /**
+     * Typst only warns on an unknown font and falls back, so a missing
+     * PDF main/mono font would otherwise go unnoticed until the user looks at
+     * the PDF (issue #34). One `typst fonts` spawn with a timeout; any failure
+     * is logged and ignored: this check never blocks or breaks plugin load.
+     */
+    private async checkTypstFonts(
+        typstBin: string,
+        env: SpawnEnv,
+        settings: PluginSettings
+    ): Promise<void> {
+        try {
+            const available = await listTypstFonts(typstBin, env)
+            if (available === null) {
+                log('Typst font check skipped: `typst fonts` failed', 'debug')
+                return
+            }
+            const missing = findMissingFonts(available, [
+                { setting: 'PDF main font', family: settings.defaultMainFont },
+                { setting: 'PDF mono font', family: settings.defaultMonoFont }
+            ])
+            const decision = decideFontWarning(
+                missing.length > 0,
+                `${settings.defaultMainFont}|${settings.defaultMonoFont}`,
+                this.settings.fontWarningShownFor
+            )
+            if (missing.length > 0) {
+                const message = buildMissingFontMessage(missing)
+                log(message, 'warn')
+                if (decision.showNotice) new Notice(message, 10000)
+            }
+            const shownFor = decision.shownFor
+            if (this.settings.fontWarningShownFor !== shownFor) {
+                await this.updateSettings((draft) => {
+                    draft.fontWarningShownFor = shownFor
+                })
+            }
+        } catch (err) {
+            log('Typst font check failed', 'debug', err)
         }
     }
 
@@ -114,8 +164,14 @@ export class BookExporterPlugin extends Plugin {
         this.settings = produce(createDefaultSettings(), (draft: Draft<PluginSettings>) => {
             if (loaded === null) return
             for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof PluginSettings)[]) {
-                const value = loaded[key]
+                const value: unknown = loaded[key]
                 if (value === undefined) continue
+                // A hand-edited value of the wrong type (`null`, a number for
+                // a path) would crash later on `.trim()`: keep the default.
+                const fallback: unknown = DEFAULT_SETTINGS[key]
+                if (typeof value !== typeof fallback) continue
+                if (Array.isArray(value) !== Array.isArray(fallback)) continue
+                if (value === null) continue
                 ;(draft as Record<string, unknown>)[key] = value
             }
             // Nested: a partial or hand-edited object must not leave a system

@@ -44,8 +44,15 @@ Pandoc is the only hard prerequisite. There is no production-ready JS port of Pa
 
 For PDF, Pandoc dispatches to a configurable engine. Default is **Typst** — single small binary, no LaTeX install needed, professional output. xelatex / tectonic remain available for users who already have them, and **weasyprint** is supported via an HTML/CSS path (#36): the compiler emits `{=html}` matter transitions (CSS `@page` named pages with a `:nth(1 of body)` counter reset) and an HTML/CSS full-bleed cover, mirroring the Typst/LaTeX output. (wkhtmltopdf stays unsupported — its WebKit engine has no usable `@page` counter support.)
 
+## Tests
+
+- Unit tests: `*.spec.ts` next to the code, run by `bun test`. The `obsidian` module is mocked in `src/test-setup.ts`.
+- End-to-end: `e2e/export.e2e.ts` (`bun run test:e2e`) runs BookParser → BookValidator → BookExporter with the real `pandoc` and `typst` on `example-vault/`, through a fake `App` that serves the folder from disk (`e2e/fake-vault-app.ts`). The CI job `e2e` installs pinned versions of both tools.
+- `example-vault/` is the user-facing sample book and the e2e fixture: a change to it must keep `bun run test:e2e` green.
+
 ## Key invariants
 
 - Output directory is an **absolute filesystem path** configured by the user (or set per book via `book_export.output_dir`); `~` is expanded. The plugin refuses to export when it is not configured.
 - Temp files live in the **OS temp directory** (`os.tmpdir()`), in a per-export folder named `book-exporter-<bookSlug>-<random>` (`fs.mkdtemp`). Never inside the vault. Cleaned up after every export unless `keepTempFiles` is set.
 - Pandoc is given a YAML metadata file rather than CLI metadata flags. This avoids escaping issues with non-ASCII titles.
+- Load-time checks (`runPreflightCheck`) never block or fail plugin load: pandoc and the default PDF engine are probed with `--version`; when the engine is Typst, one `typst fonts` spawn (5 s timeout) checks the PDF main/mono fonts. Typst only warns on an unknown font, so a successful export's stderr is also scanned (`findUnknownFonts`) and a Notice names the font and the setting.

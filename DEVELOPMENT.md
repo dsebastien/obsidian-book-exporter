@@ -99,6 +99,20 @@ Run tests in watch mode:
 bun run test:watch
 ```
 
+### End-to-end test
+
+`bun run test:e2e` exports `example-vault/` to EPUB and PDF with the real `pandoc` and `typst` (`e2e/export.e2e.ts`). It needs both tools on `PATH` (Pandoc 3.6 or later, Typst 0.13 or later; CI pins the versions in `.github/workflows/ci.yml`). `bun test` does not run it: the file name matches no Bun test pattern.
+
+- A missing tool skips the suite with a message. `BOOK_EXPORTER_E2E=1` makes a missing tool fail the run (CI sets it).
+- `BOOK_EXPORTER_E2E_OUT=<dir>` keeps the EPUB and PDF in that folder, to open them by hand.
+
+```bash
+bun run test:e2e
+BOOK_EXPORTER_E2E_OUT=./tmp/e2e bun run test:e2e
+```
+
+The services get a fake Obsidian `App` that serves the folder from disk (`e2e/fake-vault-app.ts`).
+
 ### Linting and Formatting
 
 ```bash
@@ -151,6 +165,7 @@ If you prefer not to use the environment variable, manually copy these files to 
 | `bun run format`       | Format with Prettier              |
 | `bun run format:check` | Check formatting                  |
 | `bun run test`         | Run tests                         |
+| `bun run test:e2e`     | End-to-end export (pandoc, typst) |
 | `bun run commit`       | Create a commit with Commitizen   |
 
 ## Troubleshooting

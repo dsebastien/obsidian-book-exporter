@@ -1,10 +1,12 @@
 import { spawn } from 'node:child_process'
 import * as path from 'node:path'
-import { promises as fs } from 'node:fs'
+import { existsSync, promises as fs } from 'node:fs'
 import type { ExportFormat, ParsedBook, PdfEngine } from '../domain/book-manifest.intf'
 import type { PluginSettings } from '../types/plugin-settings.intf'
 import type { CompiledManuscript } from './manuscript-compiler'
 import { buildSpawnEnv, type SpawnEnv } from '../../utils/spawn-env'
+import { definesArg } from './pandoc-args'
+import { resolvePdfTemplate } from './pdf-template'
 
 export interface PandocResult {
     outputPath: string
@@ -17,7 +19,14 @@ export interface PandocResult {
  * settings (defaults to relying on `$PATH`).
  */
 export class PandocRunner {
-    constructor(private readonly settings: PluginSettings) {}
+    /**
+     * `fileExists` is injectable so the template resolution can be tested
+     * without touching the filesystem; it defaults to `fs.existsSync`.
+     */
+    constructor(
+        private readonly settings: PluginSettings,
+        private readonly fileExists: (p: string) => boolean = existsSync
+    ) {}
 
     async run(
         format: ExportFormat,
@@ -115,6 +124,12 @@ export class PandocRunner {
                 args.push('-V', `monofont=${this.settings.defaultMonoFont}`)
             }
             pushPageSetupArgs(args, engine, book, this.settings)
+            // Custom pandoc template (issue #39): per-book, else the global
+            // one of the engine's family. Nothing when `pandoc_extra_args`
+            // pins `--template`. Skipped templates are reported by the
+            // validator, which runs the same resolution.
+            const template = resolvePdfTemplate(book, this.settings, this.fileExists)
+            if (template.path !== null) args.push(`--template=${template.path}`)
         }
 
         if (book.overrides.pandocExtraArgs !== undefined) {
@@ -279,6 +294,42 @@ export function typstPaper(size: string): string {
 }
 
 /**
+ * The Typst paper the body pages get, so the cover page can use the same one
+ * (the cover is emitted before the template's `set page`, see issue #65).
+ * Order: a `papersize` pinned in `pandoc_extra_args`, then the page size
+ * (per-book override, then setting), then pandoc's Typst template default
+ * `us-letter`.
+ */
+export function resolveTypstPaper(book: ParsedBook, settings: PluginSettings): string {
+    const pinned = variableValue(book.overrides.pandocExtraArgs ?? [], 'papersize')
+    if (pinned !== undefined && pinned.trim().length > 0) return typstPaper(pinned)
+    const pageSize = (book.overrides.pageSize ?? settings.pageSize).trim()
+    return pageSize.length > 0 ? typstPaper(pageSize) : 'us-letter'
+}
+
+/**
+ * Returns the value of a pandoc variable or metadata field pinned in `extras`
+ * as `-V name=value`, `-Vname=value`, `--variable[=| ]name=value` or the `-M` /
+ * `--metadata` forms, or `undefined`. The last one
+ * wins, as in pandoc.
+ */
+function variableValue(extras: string[], name: string): string | undefined {
+    const prefix = `${name}=`
+    let found: string | undefined
+    for (let i = 0; i < extras.length; i++) {
+        const arg = extras[i]!
+        let candidate: string | undefined
+        if (arg === '-V' || arg === '--variable' || arg === '-M' || arg === '--metadata')
+            candidate = extras[i + 1]
+        else if (arg.startsWith('--variable=')) candidate = arg.slice('--variable='.length)
+        else if (arg.startsWith('--metadata=')) candidate = arg.slice('--metadata='.length)
+        else if (arg.startsWith('-V') || arg.startsWith('-M')) candidate = arg.slice(2).trimStart()
+        if (candidate?.startsWith(prefix) === true) found = candidate.slice(prefix.length)
+    }
+    return found
+}
+
+/**
  * Normalises a user-facing paper-size name to a LaTeX `papersize` value
  * (`a4` → `a4paper`, etc. is handled by the template; we only map the US
  * names off Typst's hyphenated form). `us-letter` → `letter`, `us-legal` →
@@ -313,19 +364,6 @@ export function pickPdfEngineArg(
     const engineLower = engine.toLowerCase()
     if (base === engineLower || base.startsWith(`${engineLower}.`)) return configured
     return engine
-}
-
-/**
- * Mirrors `definesVar` but for top-level pandoc flags (e.g. `--pdf-engine`).
- * Matches both `--flag value` and `--flag=value` forms.
- */
-function definesArg(extras: string[], flag: string): boolean {
-    const long = `--${flag}`
-    const equals = `${long}=`
-    for (const arg of extras) {
-        if (arg === long || arg.startsWith(equals)) return true
-    }
-    return false
 }
 
 function slugify(value: string): string {
@@ -366,10 +404,12 @@ export function classifyPandocError(stderr: string): string | null {
     }
     // Fonts: Typst needs a non-empty main font (Pandoc 3.6+).
     if (s.includes('font fallback list must not be empty')) {
-        return 'No PDF main font is set. Set Settings → Book Exporter → PDF main font to a font installed on this machine (run `typst fonts` to list them).'
-    }
-    if (s.includes('unknown font family') || s.includes('unknown font')) {
-        return 'A configured font is not installed on this machine. Pick one reported by `typst fonts` in Settings → Book Exporter → PDF main/mono font.'
+        const missing = findUnknownFonts(stderr)
+        const which =
+            missing.length > 0
+                ? ` Typst could not find ${missing.map((f) => `"${f}"`).join(', ')}.`
+                : ''
+        return `No usable PDF main font.${which} Set Settings → Book Exporter → PDF main font to a font installed on this machine (run \`typst fonts\` to list them).`
     }
     // Missing PDF engine (pandoc: "… not found. Please select a different
     // --pdf-engine or install …").
@@ -386,7 +426,45 @@ export function classifyPandocError(stderr: string): string | null {
     ) {
         return 'A referenced file (often an image) could not be found. Check the path — remote `http(s)` images are not fetched for PDF, so embed a local copy instead.'
     }
+    // Unknown font: Typst only warns and falls back, so this signature also
+    // shows up next to an unrelated failure. Checked after the hard errors
+    // above so it never hides the real cause (issue #34).
+    if (s.includes('unknown font family') || s.includes('unknown font')) {
+        const missing = findUnknownFonts(stderr)
+        const names = missing.map((f) => `"${f}"`).join(', ')
+        const what =
+            missing.length === 0
+                ? 'A configured font is not installed on this machine.'
+                : missing.length === 1
+                  ? `Font ${names} is not installed on this machine.`
+                  : `Fonts ${names} are not installed on this machine.`
+        return `${what} Pick one reported by \`typst fonts\` in Settings → Book Exporter → PDF main/mono font.`
+    }
     return null
+}
+
+const UNKNOWN_FONT_RE = /unknown font family:\s*([^\r\n]+)/gi
+
+/**
+ * Font families Typst reported as unknown in its stderr
+ * (`warning: unknown font family: liberation serif`). Typst lowercases the
+ * name; quotes and trailing punctuation are stripped. Deduplicated, in order
+ * of first appearance. Empty when stderr names none (issue #34).
+ */
+export function findUnknownFonts(stderr: string): string[] {
+    const found: string[] = []
+    const seen = new Set<string>()
+    for (const match of stderr.matchAll(UNKNOWN_FONT_RE)) {
+        const name = (match[1] ?? '')
+            .trim()
+            .replace(/^["'`]+|["'`.,;]+$/g, '')
+            .trim()
+        const key = name.toLowerCase()
+        if (name.length === 0 || seen.has(key)) continue
+        seen.add(key)
+        found.push(name)
+    }
+    return found
 }
 
 export function runProcess(

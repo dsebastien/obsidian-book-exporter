@@ -14,7 +14,9 @@ import {
     normaliseFontSize,
     typstPaper,
     latexPaper,
-    classifyPandocError
+    classifyPandocError,
+    resolveTypstPaper,
+    findUnknownFonts
 } from './pandoc-runner'
 import type { CompiledManuscript } from './manuscript-compiler'
 
@@ -228,6 +230,33 @@ describe('page-size helpers (issue #40)', () => {
     })
 })
 
+describe('resolveTypstPaper (issue #65)', () => {
+    it('uses the per-book page size, then the setting', () => {
+        expect(resolveTypstPaper(makeBook({ pageSize: 'A5' }), makeSettings())).toBe('a5')
+        expect(resolveTypstPaper(makeBook(), makeSettings({ pageSize: 'letter' }))).toBe(
+            'us-letter'
+        )
+    })
+
+    it("falls back to the pandoc Typst template's us-letter", () => {
+        expect(resolveTypstPaper(makeBook(), makeSettings({ pageSize: '' }))).toBe('us-letter')
+    })
+
+    it('honours a papersize pinned in pandoc_extra_args, last one wins', () => {
+        const book = makeBook({
+            pageSize: 'a5',
+            pandocExtraArgs: ['-V', 'papersize=a4', '--variable=papersize=b5']
+        })
+        expect(resolveTypstPaper(book, makeSettings())).toBe('b5')
+        expect(
+            resolveTypstPaper(makeBook({ pandocExtraArgs: ['-Vpapersize=a6'] }), makeSettings())
+        ).toBe('a6')
+        expect(
+            resolveTypstPaper(makeBook({ pandocExtraArgs: ['-M', 'papersize=a3'] }), makeSettings())
+        ).toBe('a3')
+    })
+})
+
 describe('pushPageSetupArgs (issue #40)', () => {
     it('translates page setup for Typst (-V papersize/fontsize, -M margin map)', () => {
         const args = pageSetup('typst', {
@@ -336,6 +365,36 @@ describe('classifyPandocError (issue #35)', () => {
         )
     })
 
+    it('names the missing font from the Typst warning (issue #34)', () => {
+        const hint = classifyPandocError(
+            'warning: unknown font family: liberation serif\n  ┌─ input.typ:3:1\nerror: something failed'
+        )
+        expect(hint).toContain('Font "liberation serif" is not installed')
+        expect(hint).toContain('PDF main/mono font')
+    })
+
+    it('names every missing font, once each', () => {
+        const hint = classifyPandocError(
+            'warning: unknown font family: liberation serif\nwarning: unknown font family: liberation mono\nwarning: unknown font family: liberation serif'
+        )
+        expect(hint).toContain('Fonts "liberation serif", "liberation mono" are not installed')
+    })
+
+    it('names the font next to an empty fallback list', () => {
+        const hint = classifyPandocError(
+            'warning: unknown font family: noto nope\nerror: font fallback list must not be empty'
+        )
+        expect(hint).toContain('"noto nope"')
+        expect(hint).toContain('PDF main font')
+    })
+
+    it('does not let an unknown-font warning hide a hard error', () => {
+        const hint = classifyPandocError(
+            'warning: unknown font family: noto nope\nerror: file not found (searched at img.png)'
+        )
+        expect(hint).toContain('image')
+    })
+
     it('flags a missing PDF engine', () => {
         const hint = classifyPandocError(
             'pdflatex not found. Please select a different --pdf-engine or install pdflatex'
@@ -393,5 +452,84 @@ describe('buildArgs weasyprint (issue #36)', () => {
         const runner = new PandocRunner(makeSettings({ defaultPdfEngine: 'typst' }))
         const args = buildArgs(runner, 'pdf', makeBook(), compiled, '/out/book.pdf')
         expect(args).not.toContain('--css')
+    })
+})
+
+describe('findUnknownFonts (issue #34)', () => {
+    it('returns the families Typst warned about, without quotes', () => {
+        expect(
+            findUnknownFonts(
+                'warning: unknown font family: liberation serif\nwarning: unknown font family: "Noto Nope"\n'
+            )
+        ).toEqual(['liberation serif', 'Noto Nope'])
+    })
+
+    it('handles CRLF output and deduplicates case-insensitively', () => {
+        expect(
+            findUnknownFonts(
+                'warning: unknown font family: Foo\r\nwarning: unknown font family: foo\r\n'
+            )
+        ).toEqual(['Foo'])
+    })
+
+    it('returns an empty list when stderr names no font', () => {
+        expect(findUnknownFonts('')).toEqual([])
+        expect(findUnknownFonts('warning: something else')).toEqual([])
+    })
+})
+
+describe('buildArgs custom template (issue #39)', () => {
+    const template = (args: string[]): string[] => args.filter((a) => a.startsWith('--template'))
+
+    it('emits no --template when none is configured', () => {
+        const runner = new PandocRunner(makeSettings(), () => true)
+        const args = buildArgs(runner, 'pdf', makeBook(), makeCompiled(), '/out/book.pdf')
+        expect(template(args)).toEqual([])
+    })
+
+    it('forwards the global template of the engine family for PDF', () => {
+        const runner = new PandocRunner(
+            makeSettings({ typstTemplatePath: '/t/book.typ', latexTemplatePath: '/t/book.latex' }),
+            () => true
+        )
+        const typst = buildArgs(runner, 'pdf', makeBook(), makeCompiled(), '/out/book.pdf')
+        expect(template(typst)).toEqual(['--template=/t/book.typ'])
+        const latex = buildArgs(
+            runner,
+            'pdf',
+            makeBook({ pdfEngine: 'tectonic' }),
+            makeCompiled(),
+            '/out/book.pdf'
+        )
+        expect(template(latex)).toEqual(['--template=/t/book.latex'])
+    })
+
+    it('prefers the per-book template', () => {
+        const runner = new PandocRunner(makeSettings({ typstTemplatePath: '/t/g.typ' }), () => true)
+        const book = makeBook({ templateSource: 'b.typ', templatePath: '/v/b.typ' })
+        const args = buildArgs(runner, 'pdf', book, makeCompiled(), '/out/book.pdf')
+        expect(template(args)).toEqual(['--template=/v/b.typ'])
+    })
+
+    it('never adds a template to EPUB', () => {
+        const runner = new PandocRunner(makeSettings({ typstTemplatePath: '/t/g.typ' }), () => true)
+        const args = buildArgs(runner, 'epub', makeBook(), makeCompiled(), '/out/book.epub')
+        expect(template(args)).toEqual([])
+    })
+
+    it('emits nothing of its own when pandoc_extra_args pins --template', () => {
+        const runner = new PandocRunner(makeSettings({ typstTemplatePath: '/t/g.typ' }), () => true)
+        const book = makeBook({ pandocExtraArgs: ['--template=/mine.typ'] })
+        const args = buildArgs(runner, 'pdf', book, makeCompiled(), '/out/book.pdf')
+        expect(template(args)).toEqual(['--template=/mine.typ'])
+    })
+
+    it('skips a template file that does not exist', () => {
+        const runner = new PandocRunner(
+            makeSettings({ typstTemplatePath: '/t/g.typ' }),
+            () => false
+        )
+        const args = buildArgs(runner, 'pdf', makeBook(), makeCompiled(), '/out/book.pdf')
+        expect(template(args)).toEqual([])
     })
 })

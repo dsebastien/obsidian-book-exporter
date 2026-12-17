@@ -18,7 +18,18 @@ export interface ExportResult {
  * outcome so a partial success (e.g. EPUB ok, PDF failed) can be surfaced.
  */
 export type ExportOutcome =
-    | { format: ExportFormat; ok: true; outputPath: string; durationMs: number }
+    | {
+          format: ExportFormat
+          ok: true
+          outputPath: string
+          durationMs: number
+          /**
+           * Pandoc's stderr on success. Typst warns (and falls back) on an
+           * unknown font, so a "successful" PDF can still use the wrong font;
+           * the caller scans this to tell the user (issue #34).
+           */
+          stderr?: string
+      }
     | { format: ExportFormat; ok: false; error: string }
 
 export interface ValidationIssue {

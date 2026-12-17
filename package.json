@@ -54,6 +54,7 @@
         "format:check": "prettier --check .",
         "test": "bun test --isolate",
         "test:watch": "bun test --isolate --watch",
+        "test:e2e": "bun test --isolate ./e2e/export.e2e.ts",
         "commit": "cz",
         "cm": "cz",
         "commit:lint": "commitlint --edit",

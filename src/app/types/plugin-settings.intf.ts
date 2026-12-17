@@ -28,8 +28,21 @@ export interface PluginSettings {
      */
     defaultOutputDir: string
     /**
-     * Per-system values for `pandocPath`, `pdfEnginePath`, `extraPath` and
-     * `defaultOutputDir`. A non-empty value wins over the shared field above
+     * Custom pandoc templates for PDF exports, one per engine family:
+     * Typst (`.typ`), LaTeX for xelatex/tectonic (`.tex`/`.latex`), HTML for
+     * weasyprint (`.html`/`.htm`). Absolute filesystem paths; `~` is expanded.
+     * Forwarded as `--template=<path>` when the active engine matches, unless
+     * the book sets its own `book_export.template` of the same family or pins
+     * `--template` in `pandoc_extra_args`. Empty ⇒ pandoc's default template.
+     * See `resolvePdfTemplate`.
+     */
+    typstTemplatePath: string
+    latexTemplatePath: string
+    htmlTemplatePath: string
+    /**
+     * Per-system values for the path settings above (`pandocPath`,
+     * `pdfEnginePath`, `extraPath`, `defaultOutputDir` and the three template
+     * paths). A non-empty value wins over the shared field above
      * on that system (see `resolvePlatformSettings`). Lets one synced vault
      * export on Windows, Linux and macOS without editing settings.
      */
@@ -161,6 +174,12 @@ export interface PluginSettings {
     keepTempFiles: boolean
     /** Verbose console logging. */
     debug: boolean
+    /**
+     * The `main|mono` font pair the load-time Typst font check last warned
+     * about. It warns again only when the pair changes, not at each start.
+     * Internal; not shown in the settings tab.
+     */
+    fontWarningShownFor: string
 }
 
 /**
@@ -179,6 +198,9 @@ export function createDefaultSettings(): PluginSettings {
         pdfEnginePath: '',
         extraPath: '',
         defaultOutputDir: '',
+        typstTemplatePath: '',
+        latexTemplatePath: '',
+        htmlTemplatePath: '',
         platformPaths: createEmptyPlatformPaths(),
         defaultPdfEngine: 'typst',
         defaultLanguage: 'en',
@@ -203,7 +225,8 @@ export function createDefaultSettings(): PluginSettings {
         defaultFormats: ['epub', 'pdf'],
         openAfterExport: true,
         keepTempFiles: false,
-        debug: false
+        debug: false,
+        fontWarningShownFor: ''
     }
 }
 

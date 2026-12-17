@@ -23,7 +23,10 @@ export const PLATFORM_PATH_KEYS = [
     'pandocPath',
     'pdfEnginePath',
     'extraPath',
-    'defaultOutputDir'
+    'defaultOutputDir',
+    'typstTemplatePath',
+    'latexTemplatePath',
+    'htmlTemplatePath'
 ] as const
 
 export type PlatformPathKey = (typeof PLATFORM_PATH_KEYS)[number]
@@ -34,7 +37,15 @@ export type PlatformPathValues = Record<PlatformPathKey, string>
 export type PlatformPaths = Record<HostPlatform, PlatformPathValues>
 
 export function createEmptyPlatformPathValues(): PlatformPathValues {
-    return { pandocPath: '', pdfEnginePath: '', extraPath: '', defaultOutputDir: '' }
+    return {
+        pandocPath: '',
+        pdfEnginePath: '',
+        extraPath: '',
+        defaultOutputDir: '',
+        typstTemplatePath: '',
+        latexTemplatePath: '',
+        htmlTemplatePath: ''
+    }
 }
 
 /** Deep-fresh, safe to hand to Immer (see createDefaultSettings). */

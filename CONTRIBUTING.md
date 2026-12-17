@@ -102,6 +102,8 @@ bun run tsc         # Type check
 bun test            # Run tests
 ```
 
+If you change the compiler, the Pandoc arguments or the example vault, also run `bun run test:e2e` (needs `pandoc` and `typst`; see [DEVELOPMENT.md](DEVELOPMENT.md#end-to-end-test)).
+
 ### Commit Your Changes
 
 Write clear, concise commit messages following [Conventional Commits](https://www.conventionalcommits.org/):

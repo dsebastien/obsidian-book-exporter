@@ -23,6 +23,8 @@ Write a book inside an Obsidian vault — one **manifest note** acts as the tabl
 
 ### Example manifest
 
+For a complete book you can export right away (manifest, chapters, cover, image, citations, bibliography), open [`example-vault/`](example-vault/) as a vault and follow its [README](example-vault/README.md).
+
 ```markdown
 ---
 title: The Context Layer
@@ -33,7 +35,7 @@ description: A book about turning notes into knowledge.
 cover:
     covers/the-context-layer.jpg # vault path, [[wikilink]], absolute path, or http(s) URL
     # the frontmatter key (default `cover`) is configurable in settings
-    # used as the EPUB cover and as a full-bleed first page in PDFs (Typst, xelatex, tectonic)
+    # used as the EPUB cover and as the first page in PDFs (Typst, xelatex, tectonic, weasyprint)
 book_export:
     formats: [epub, pdf]
     pdf_engine: typst
@@ -45,6 +47,7 @@ book_export:
     margin: 2cm # uniform page margin (with unit)
     line_spacing: 1.5 # unitless multiple
     base_font_size: 11pt # bare numbers get `pt` appended
+    template: 'Templates/book.typ' # optional custom pandoc template for the PDF
 ---
 
 # The Context Layer
@@ -175,7 +178,12 @@ Exports run `pandoc` (and a PDF engine) as a child process. When something fails
 
 ### "font fallback list must not be empty" / fonts look wrong
 
-Pandoc 3.6+ with the Typst engine **requires** a main font. If **Settings → Book Exporter → PDF main font** is empty (or names a font not installed on this machine), Typst aborts with `font fallback list must not be empty`.
+Pandoc 3.6+ with the Typst engine **requires** a main font. If **Settings → Book Exporter → PDF main font** is empty, Typst aborts with `font fallback list must not be empty`. If it names a font that is not installed, Typst only warns and uses another font, so the PDF is made with the wrong font.
+
+The plugin catches both cases:
+
+- **On load**, when the PDF engine is Typst, it runs `typst fonts` once and shows a Notice for each **PDF main font** / **PDF mono font** that Typst can't find.
+- **After an export**, a Notice names each font Typst reported as unknown and the setting to change. A failed export's **Hint:** names the missing font too.
 
 - Set **PDF main font** and **PDF mono font** to fonts that exist on the host. Run `typst fonts` to list what Typst can see — e.g. `Liberation Serif`, `New Computer Modern`, `Noto Serif` (body) and `Liberation Mono`, `DejaVu Sans Mono` (code).
 - Per book, override with `book_export.pandoc_extra_args: ['-V', 'mainfont=...']` — explicit args always win over the settings defaults.
