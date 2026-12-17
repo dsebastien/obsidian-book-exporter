@@ -23,6 +23,8 @@ Write a book inside an Obsidian vault — one **manifest note** acts as the tabl
 
 ### Example manifest
 
+For a complete book you can export right away (manifest, chapters, cover, image, citations, bibliography), open [`example-vault/`](example-vault/) as a vault and follow its [README](example-vault/README.md).
+
 ```markdown
 ---
 title: The Context Layer
