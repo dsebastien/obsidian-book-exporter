@@ -69,6 +69,33 @@ const PLATFORM_FIELD_INFO: Record<
             linux: '~/Books',
             macos: '~/Documents/Books'
         }
+    },
+    typstTemplatePath: {
+        name: 'Typst template',
+        what: 'Absolute path to a pandoc Typst template (`.typ`), used when the PDF engine is typst. `~` is your home directory.',
+        placeholder: {
+            windows: 'C:\\Users\\me\\Templates\\book.typ',
+            linux: '~/Templates/book.typ',
+            macos: '~/Templates/book.typ'
+        }
+    },
+    latexTemplatePath: {
+        name: 'LaTeX template',
+        what: 'Absolute path to a pandoc LaTeX template (`.tex` or `.latex`), used when the PDF engine is xelatex or tectonic. `~` is your home directory.',
+        placeholder: {
+            windows: 'C:\\Users\\me\\Templates\\book.latex',
+            linux: '~/Templates/book.latex',
+            macos: '~/Templates/book.latex'
+        }
+    },
+    htmlTemplatePath: {
+        name: 'HTML template',
+        what: 'Absolute path to a pandoc HTML template (`.html` or `.htm`), used when the PDF engine is weasyprint. `~` is your home directory.',
+        placeholder: {
+            windows: 'C:\\Users\\me\\Templates\\book.html',
+            linux: '~/Templates/book.html',
+            macos: '~/Templates/book.html'
+        }
     }
 }
 
@@ -113,6 +140,7 @@ export class BookExporterSettingTab extends PluginSettingTab {
             this.otherPlatformsPage(),
             this.processingGroup(),
             this.renderingGroup(),
+            this.templatesGroup(),
             this.debugGroup(),
             this.supportGroup()
         ]
@@ -150,6 +178,12 @@ export class BookExporterSettingTab extends PluginSettingTab {
                 return s.extraPath
             case 'defaultOutputDir':
                 return s.defaultOutputDir
+            case 'typstTemplatePath':
+                return s.typstTemplatePath
+            case 'latexTemplatePath':
+                return s.latexTemplatePath
+            case 'htmlTemplatePath':
+                return s.htmlTemplatePath
             case 'defaultFormats':
                 return s.defaultFormats.join(',')
             case 'openAfterExport':
@@ -235,6 +269,9 @@ export class BookExporterSettingTab extends PluginSettingTab {
             case 'pdfEnginePath':
             case 'extraPath':
             case 'defaultOutputDir':
+            case 'typstTemplatePath':
+            case 'latexTemplatePath':
+            case 'htmlTemplatePath':
             case 'defaultMainFont':
             case 'defaultMonoFont':
             case 'typstImageWidth':
@@ -620,6 +657,37 @@ export class BookExporterSettingTab extends PluginSettingTab {
                     desc: 'Insert a page break before each top-level section (the lowest-numbered heading level used in the manifest).',
                     control: { type: 'toggle', key: 'pageBreakPerChapterDefault' }
                 }
+            ]
+        }
+    }
+
+    /** Custom pandoc templates, one per engine family (issue #39). */
+    private templatesGroup(): SettingDefinitionItem {
+        const shared = (
+            key: 'typstTemplatePath' | 'latexTemplatePath' | 'htmlTemplatePath',
+            placeholder: string
+        ): SettingDefinition => {
+            const info = PLATFORM_FIELD_INFO[key]
+            return {
+                name: info.name + SHARED_SUFFIX,
+                desc:
+                    SHARED_DESC +
+                    `Optional. ${info.what} Forwarded to pandoc as \`--template=<path>\` for PDF exports. A per-book \`book_export.template\` of the same kind wins, and \`--template\` in \`pandoc_extra_args\` wins over both. Leave empty for pandoc's default template.`,
+                control: { type: 'text', key, placeholder }
+            }
+        }
+        return {
+            type: 'group',
+            heading: 'PDF templates',
+            items: [
+                ...this.currentPlatformRows([
+                    'typstTemplatePath',
+                    'latexTemplatePath',
+                    'htmlTemplatePath'
+                ]),
+                shared('typstTemplatePath', '~/Templates/book.typ'),
+                shared('latexTemplatePath', '~/Templates/book.latex'),
+                shared('htmlTemplatePath', '~/Templates/book.html')
             ]
         }
     }

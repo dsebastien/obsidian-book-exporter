@@ -7,6 +7,9 @@ import type { ExportOutcome } from '../domain/export-options.intf'
 import type { PluginSettings } from '../types/plugin-settings.intf'
 import { ManuscriptCompiler, type CompiledManuscript } from './manuscript-compiler'
 import { PandocRunner, buildOutputFilename } from './pandoc-runner'
+import { expandHome } from '../../utils/expand-home'
+
+export { expandHome }
 
 /**
  * Orchestrates the full export pipeline: compile manuscript → run pandoc per
@@ -70,7 +73,8 @@ export class BookExporter {
                         format,
                         ok: true,
                         outputPath: r.outputPath,
-                        durationMs: r.durationMs
+                        durationMs: r.durationMs,
+                        stderr: r.stderr
                     })
                 } catch (err) {
                     outcomes.push({
@@ -120,19 +124,6 @@ export class BookExporter {
         await fs.mkdir(absolute, { recursive: true })
         return absolute
     }
-}
-
-/**
- * Expands a leading `~` (alone) or `~/` to the current user's home directory.
- * Other forms — including `~otheruser/…` — are returned unchanged; the plugin
- * does not resolve another user's home (`resolveOutputDir` then rejects them
- * as non-absolute, with a clear message). Any path without a leading tilde is
- * returned verbatim.
- */
-export function expandHome(p: string): string {
-    if (p === '~') return os.homedir()
-    if (p.startsWith('~/')) return path.join(os.homedir(), p.slice(2))
-    return p
 }
 
 /**
