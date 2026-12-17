@@ -63,7 +63,8 @@ export class BookExporter {
                         format,
                         ok: true,
                         outputPath: r.outputPath,
-                        durationMs: r.durationMs
+                        durationMs: r.durationMs,
+                        stderr: r.stderr
                     })
                 } catch (err) {
                     outcomes.push({

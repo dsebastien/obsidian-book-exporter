@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { resolveOpenTarget, summarizeOutcomes } from './commands'
+import { buildUnknownFontNotice, resolveOpenTarget, summarizeOutcomes } from './commands'
 import type { ExportOutcome } from '../domain/export-options.intf'
 
 const ok = (format: 'epub' | 'pdf', durationMs: number): ExportOutcome => ({
@@ -61,5 +61,56 @@ describe('resolveOpenTarget', () => {
 
     it('ignores failed formats and opens the sole successful file', () => {
         expect(resolveOpenTarget([ok('epub', 1200), fail('pdf', 'boom')])).toBe('/out/book.epub')
+    })
+})
+
+describe('buildUnknownFontNotice (issue #34)', () => {
+    const fonts = { defaultMainFont: 'Liberation Serif', defaultMonoFont: 'Liberation Mono' }
+    const okWith = (stderr: string): ExportOutcome => ({
+        format: 'pdf',
+        ok: true,
+        outputPath: '/out/book.pdf',
+        durationMs: 1000,
+        stderr
+    })
+
+    it('returns null when no successful export warned about a font', () => {
+        expect(buildUnknownFontNotice([ok('pdf', 1000)], fonts)).toBeNull()
+        expect(buildUnknownFontNotice([okWith('warning: other')], fonts)).toBeNull()
+    })
+
+    it('ignores failed exports (their error already carries the hint)', () => {
+        expect(
+            buildUnknownFontNotice(
+                [fail('pdf', 'warning: unknown font family: liberation serif')],
+                fonts
+            )
+        ).toBeNull()
+    })
+
+    it('names the font and the main-font setting, case-insensitively', () => {
+        const message = buildUnknownFontNotice(
+            [okWith('warning: unknown font family: liberation serif')],
+            fonts
+        )
+        expect(message).toContain('"liberation serif"')
+        expect(message).toContain('PDF main font')
+        expect(message).toContain('typst fonts')
+    })
+
+    it('points to the mono-font setting for the mono font', () => {
+        const message = buildUnknownFontNotice(
+            [okWith('warning: unknown font family: liberation mono')],
+            fonts
+        )
+        expect(message).toContain('PDF mono font')
+    })
+
+    it('points to pandoc_extra_args for a font that is not in the settings', () => {
+        const message = buildUnknownFontNotice(
+            [okWith('warning: unknown font family: fancy font')],
+            fonts
+        )
+        expect(message).toContain('pandoc_extra_args')
     })
 })

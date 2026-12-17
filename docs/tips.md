@@ -30,7 +30,7 @@ Warnings (e.g. missing `authors`) don't block. Errors do.
 2. Run **Preview compiled manuscript (.md)**. Inspect the merged Markdown — that's exactly what Pandoc was given.
 3. If Pandoc itself failed, the Notice shows the last 20 lines of stderr — and, for recognised failures, a one-line **Hint:** explaining the likely cause (the generic Typst "Error 43" covers many distinct problems). Common culprits:
     - `pandoc not found` / `typst not found` / `weasyprint not found` → install the tool, or set its path in settings (the plugin also checks for these on load and warns early).
-    - `font fallback list must not be empty` → set a **PDF main font** that exists on this machine (`typst fonts` lists them).
+    - `font fallback list must not be empty` or `unknown font family: …` → set a **PDF main font** / **PDF mono font** that exists on this machine (`typst fonts` lists them). Typst only warns on an unknown font and uses another one, so the plugin also checks your fonts on load and shows a Notice after an export that used a fallback font.
     - `file not found` (often an image) → an `![[image.png]]` in a chapter doesn't resolve, or it's a remote `http(s)` image (not fetched for PDF — embed a local copy).
     - `does not contain a bibliography` → a stray `@token`, or a missing `bibliography:` frontmatter field.
     - `unknown option` → check `pandoc_extra_args` in the manifest.

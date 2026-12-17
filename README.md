@@ -175,7 +175,12 @@ Exports run `pandoc` (and a PDF engine) as a child process. When something fails
 
 ### "font fallback list must not be empty" / fonts look wrong
 
-Pandoc 3.6+ with the Typst engine **requires** a main font. If **Settings → Book Exporter → PDF main font** is empty (or names a font not installed on this machine), Typst aborts with `font fallback list must not be empty`.
+Pandoc 3.6+ with the Typst engine **requires** a main font. If **Settings → Book Exporter → PDF main font** is empty, Typst aborts with `font fallback list must not be empty`. If it names a font that is not installed, Typst only warns and uses another font, so the PDF is made with the wrong font.
+
+The plugin catches both cases:
+
+- **On load**, when the PDF engine is Typst, it runs `typst fonts` once and shows a Notice for each **PDF main font** / **PDF mono font** that Typst can't find.
+- **After an export**, a Notice names each font Typst reported as unknown and the setting to change. A failed export's **Hint:** names the missing font too.
 
 - Set **PDF main font** and **PDF mono font** to fonts that exist on the host. Run `typst fonts` to list what Typst can see — e.g. `Liberation Serif`, `New Computer Modern`, `Noto Serif` (body) and `Liberation Mono`, `DejaVu Sans Mono` (code).
 - Per book, override with `book_export.pandoc_extra_args: ['-V', 'mainfont=...']` — explicit args always win over the settings defaults.

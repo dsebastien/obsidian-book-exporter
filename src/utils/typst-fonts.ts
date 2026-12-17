@@ -1,0 +1,61 @@
+import { runCapture } from './binary-probe'
+import type { SpawnEnv } from './spawn-env'
+
+/** A font family the user configured, with the name of the setting that holds it. */
+export interface ConfiguredFont {
+    /** Settings label, e.g. `PDF main font`. */
+    setting: string
+    family: string
+}
+
+/**
+ * Parses the output of `typst fonts` (one family per line; with `--variants`
+ * each family is followed by `- Style: …` lines) into the set of family names,
+ * lowercased. Typst matches families case-insensitively, so the check does too.
+ */
+export function parseTypstFonts(stdout: string): Set<string> {
+    const families = new Set<string>()
+    for (const line of stdout.split(/\r?\n/)) {
+        if (line.length === 0 || /^(\s|-\s)/.test(line)) continue
+        const family = line.trim().toLowerCase()
+        if (family.length > 0) families.add(family)
+    }
+    return families
+}
+
+/**
+ * The configured fonts that `typst fonts` does not list. Empty families are
+ * skipped (pandoc gets no `-V` for them). An empty `available` set means the
+ * output could not be read: nothing is reported rather than every font.
+ */
+export function findMissingFonts(
+    available: Set<string>,
+    fonts: ConfiguredFont[]
+): ConfiguredFont[] {
+    if (available.size === 0) return []
+    return fonts.filter((f) => {
+        const family = f.family.trim().toLowerCase()
+        return family.length > 0 && !available.has(family)
+    })
+}
+
+/** The load-time Notice for fonts Typst cannot find. */
+export function buildMissingFontMessage(missing: ConfiguredFont[]): string {
+    const list = missing.map((f) => `"${f.family}" (${f.setting})`).join(', ')
+    const settings = [...new Set(missing.map((f) => f.setting))].join(' / ')
+    return `Book Exporter: Typst cannot find ${list}. PDF exports will use a fallback font. Set Settings → Book Exporter → ${settings} to a font listed by \`typst fonts\`.`
+}
+
+/**
+ * Runs `<typst> fonts` once and returns the family names it lists, lowercased.
+ * `null` when the command fails or times out; callers then skip the check.
+ */
+export async function listTypstFonts(
+    typstBin: string,
+    env: SpawnEnv,
+    timeoutMs = 5000
+): Promise<Set<string> | null> {
+    const result = await runCapture(typstBin, ['fonts'], { env, timeoutMs })
+    if (!result.ok) return null
+    return parseTypstFonts(result.stdout)
+}

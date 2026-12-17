@@ -366,10 +366,12 @@ export function classifyPandocError(stderr: string): string | null {
     }
     // Fonts: Typst needs a non-empty main font (Pandoc 3.6+).
     if (s.includes('font fallback list must not be empty')) {
-        return 'No PDF main font is set. Set Settings → Book Exporter → PDF main font to a font installed on this machine (run `typst fonts` to list them).'
-    }
-    if (s.includes('unknown font family') || s.includes('unknown font')) {
-        return 'A configured font is not installed on this machine. Pick one reported by `typst fonts` in Settings → Book Exporter → PDF main/mono font.'
+        const missing = findUnknownFonts(stderr)
+        const which =
+            missing.length > 0
+                ? ` Typst could not find ${missing.map((f) => `"${f}"`).join(', ')}.`
+                : ''
+        return `No usable PDF main font.${which} Set Settings → Book Exporter → PDF main font to a font installed on this machine (run \`typst fonts\` to list them).`
     }
     // Missing PDF engine (pandoc: "… not found. Please select a different
     // --pdf-engine or install …").
@@ -386,7 +388,45 @@ export function classifyPandocError(stderr: string): string | null {
     ) {
         return 'A referenced file (often an image) could not be found. Check the path — remote `http(s)` images are not fetched for PDF, so embed a local copy instead.'
     }
+    // Unknown font: Typst only warns and falls back, so this signature also
+    // shows up next to an unrelated failure. Checked after the hard errors
+    // above so it never hides the real cause (issue #34).
+    if (s.includes('unknown font family') || s.includes('unknown font')) {
+        const missing = findUnknownFonts(stderr)
+        const names = missing.map((f) => `"${f}"`).join(', ')
+        const what =
+            missing.length === 0
+                ? 'A configured font is not installed on this machine.'
+                : missing.length === 1
+                  ? `Font ${names} is not installed on this machine.`
+                  : `Fonts ${names} are not installed on this machine.`
+        return `${what} Pick one reported by \`typst fonts\` in Settings → Book Exporter → PDF main/mono font.`
+    }
     return null
+}
+
+const UNKNOWN_FONT_RE = /unknown font family:\s*([^\r\n]+)/gi
+
+/**
+ * Font families Typst reported as unknown in its stderr
+ * (`warning: unknown font family: liberation serif`). Typst lowercases the
+ * name; quotes and trailing punctuation are stripped. Deduplicated, in order
+ * of first appearance. Empty when stderr names none (issue #34).
+ */
+export function findUnknownFonts(stderr: string): string[] {
+    const found: string[] = []
+    const seen = new Set<string>()
+    for (const match of stderr.matchAll(UNKNOWN_FONT_RE)) {
+        const name = (match[1] ?? '')
+            .trim()
+            .replace(/^["'`]+|["'`.,;]+$/g, '')
+            .trim()
+        const key = name.toLowerCase()
+        if (name.length === 0 || seen.has(key)) continue
+        seen.add(key)
+        found.push(name)
+    }
+    return found
 }
 
 export function runProcess(

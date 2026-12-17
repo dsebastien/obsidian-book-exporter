@@ -6,6 +6,8 @@ import type { ExportOutcome } from '../domain/export-options.intf'
 import { BookParser } from '../services/book-parser'
 import { BookExporter, expandHome } from '../services/exporter'
 import { BookValidator, formatReport, formatWarnings } from '../services/validator'
+import { findUnknownFonts } from '../services/pandoc-runner'
+import type { PluginSettings } from '../types/plugin-settings.intf'
 import { log } from '../../utils/log'
 import { openExternal } from '../../utils/open-path'
 
@@ -122,6 +124,11 @@ async function runExport(
         const outcomes = await exporter.export(book, formats)
         const summary = summarizeOutcomes(outcomes)
         const notice = new Notice(summary.message, summary.hadFailure ? 12000 : undefined)
+        const fontNotice = buildUnknownFontNotice(outcomes, ctx.plugin.effectiveSettings())
+        if (fontNotice !== null) {
+            new Notice(fontNotice, 15000)
+            log(fontNotice, 'warn')
+        }
 
         // Surface a one-click way to reach the just-produced artifact (issue
         // #37): the notice opens it on click, and — when enabled — it's opened
@@ -181,6 +188,45 @@ export function summarizeOutcomes(outcomes: ExportOutcome[]): {
         .join('; ')
     parts.push(`Failed: ${failList}`)
     return { message: parts.join(' '), hadFailure: true }
+}
+
+/**
+ * Typst only warns on an unknown font and falls back to another one, so the
+ * export "succeeds" with the wrong font and the user never sees why. Scans the
+ * stderr of each successful export for those warnings and builds a Notice
+ * that names each font and the setting that holds it. Returns `null` when no
+ * successful export reported an unknown font (issue #34).
+ */
+export function buildUnknownFontNotice(
+    outcomes: ExportOutcome[],
+    settings: Pick<PluginSettings, 'defaultMainFont' | 'defaultMonoFont'>
+): string | null {
+    const fonts: string[] = []
+    const seen = new Set<string>()
+    for (const o of outcomes) {
+        if (!o.ok || o.stderr === undefined) continue
+        for (const font of findUnknownFonts(o.stderr)) {
+            const key = font.toLowerCase()
+            if (seen.has(key)) continue
+            seen.add(key)
+            fonts.push(font)
+        }
+    }
+    if (fonts.length === 0) return null
+
+    const main = settings.defaultMainFont.trim().toLowerCase()
+    const mono = settings.defaultMonoFont.trim().toLowerCase()
+    const described = fonts.map((font) => {
+        const key = font.toLowerCase()
+        const where =
+            key === main
+                ? 'Settings → Book Exporter → PDF main font'
+                : key === mono
+                  ? 'Settings → Book Exporter → PDF mono font'
+                  : '`pandoc_extra_args` or the PDF template'
+        return `"${font}" (change it in ${where})`
+    })
+    return `PDF exported with a fallback font: Typst could not find ${described.join(', ')}. Pick a font listed by \`typst fonts\`.`
 }
 
 /**

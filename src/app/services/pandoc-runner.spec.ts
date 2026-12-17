@@ -14,7 +14,8 @@ import {
     normaliseFontSize,
     typstPaper,
     latexPaper,
-    classifyPandocError
+    classifyPandocError,
+    findUnknownFonts
 } from './pandoc-runner'
 import type { CompiledManuscript } from './manuscript-compiler'
 
@@ -336,6 +337,36 @@ describe('classifyPandocError (issue #35)', () => {
         )
     })
 
+    it('names the missing font from the Typst warning (issue #34)', () => {
+        const hint = classifyPandocError(
+            'warning: unknown font family: liberation serif\n  ┌─ input.typ:3:1\nerror: something failed'
+        )
+        expect(hint).toContain('Font "liberation serif" is not installed')
+        expect(hint).toContain('PDF main/mono font')
+    })
+
+    it('names every missing font, once each', () => {
+        const hint = classifyPandocError(
+            'warning: unknown font family: liberation serif\nwarning: unknown font family: liberation mono\nwarning: unknown font family: liberation serif'
+        )
+        expect(hint).toContain('Fonts "liberation serif", "liberation mono" are not installed')
+    })
+
+    it('names the font next to an empty fallback list', () => {
+        const hint = classifyPandocError(
+            'warning: unknown font family: noto nope\nerror: font fallback list must not be empty'
+        )
+        expect(hint).toContain('"noto nope"')
+        expect(hint).toContain('PDF main font')
+    })
+
+    it('does not let an unknown-font warning hide a hard error', () => {
+        const hint = classifyPandocError(
+            'warning: unknown font family: noto nope\nerror: file not found (searched at img.png)'
+        )
+        expect(hint).toContain('image')
+    })
+
     it('flags a missing PDF engine', () => {
         const hint = classifyPandocError(
             'pdflatex not found. Please select a different --pdf-engine or install pdflatex'
@@ -393,5 +424,28 @@ describe('buildArgs weasyprint (issue #36)', () => {
         const runner = new PandocRunner(makeSettings({ defaultPdfEngine: 'typst' }))
         const args = buildArgs(runner, 'pdf', makeBook(), compiled, '/out/book.pdf')
         expect(args).not.toContain('--css')
+    })
+})
+
+describe('findUnknownFonts (issue #34)', () => {
+    it('returns the families Typst warned about, without quotes', () => {
+        expect(
+            findUnknownFonts(
+                'warning: unknown font family: liberation serif\nwarning: unknown font family: "Noto Nope"\n'
+            )
+        ).toEqual(['liberation serif', 'Noto Nope'])
+    })
+
+    it('handles CRLF output and deduplicates case-insensitively', () => {
+        expect(
+            findUnknownFonts(
+                'warning: unknown font family: Foo\r\nwarning: unknown font family: foo\r\n'
+            )
+        ).toEqual(['Foo'])
+    })
+
+    it('returns an empty list when stderr names no font', () => {
+        expect(findUnknownFonts('')).toEqual([])
+        expect(findUnknownFonts('warning: something else')).toEqual([])
     })
 })
