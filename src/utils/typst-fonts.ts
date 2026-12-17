@@ -39,11 +39,14 @@ export function findMissingFonts(
     })
 }
 
-/** The load-time Notice for fonts Typst cannot find. */
+/**
+ * The load-time message for fonts Typst cannot find, without the plugin name:
+ * `log` adds its own prefix, and the caller adds the name to the Notice.
+ */
 export function buildMissingFontMessage(missing: ConfiguredFont[]): string {
     const list = missing.map((f) => `"${f.family}" (${f.setting})`).join(', ')
     const settings = [...new Set(missing.map((f) => f.setting))].join(' / ')
-    return `Book Exporter: Typst cannot find ${list}. PDF exports will use a fallback font. Set Settings → Book Exporter → ${settings} to a font listed by \`typst fonts\`.`
+    return `Typst cannot find ${list}. PDF exports will use a fallback font. Set Settings → Book Exporter → ${settings} to a font listed by \`typst fonts\`.`
 }
 
 /**

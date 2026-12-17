@@ -134,7 +134,7 @@ export class BookExporterPlugin extends Plugin {
             if (missing.length > 0) {
                 const message = buildMissingFontMessage(missing)
                 log(message, 'warn')
-                if (decision.showNotice) new Notice(message, 10000)
+                if (decision.showNotice) new Notice(`Book Exporter: ${message}`, 10000)
             }
             const shownFor = decision.shownFor
             if (this.settings.fontWarningShownFor !== shownFor) {
