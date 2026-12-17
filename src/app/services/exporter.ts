@@ -17,16 +17,20 @@ import { PandocRunner, buildOutputFilename } from './pandoc-runner'
  * filesystem path (with optional `~` expansion); the plugin refuses to
  * export when it is not set.
  */
+/** The part of {@link PandocRunner} the exporter calls. Tests inject a fake. */
+export type FormatRunner = Pick<PandocRunner, 'run'>
+
 export class BookExporter {
     private readonly compiler: ManuscriptCompiler
-    private readonly pandoc: PandocRunner
+    private readonly pandoc: FormatRunner
 
     constructor(
         app: App,
-        private readonly settings: PluginSettings
+        private readonly settings: PluginSettings,
+        runner?: FormatRunner
     ) {
         this.compiler = new ManuscriptCompiler(app, settings)
-        this.pandoc = new PandocRunner(settings)
+        this.pandoc = runner ?? new PandocRunner(settings)
     }
 
     /**
@@ -43,18 +47,21 @@ export class BookExporter {
      * (e.g. a missing PDF engine) does not abort the others — every format
      * returns its own {@link ExportOutcome}, so the caller can surface a
      * partial success. Failures that prevent *any* export (output dir not
-     * configured, manuscript compilation) still throw.
+     * configured, cover download, manuscript compilation) still throw. The
+     * temp directory is removed in every case unless `keepTempFiles` is set.
      */
     async export(book: ParsedBook, formats: ExportFormat[]): Promise<ExportOutcome[]> {
         if (formats.length === 0) return []
 
         const outputDir = await this.resolveOutputDir(book)
         const tempDir = await this.makeTempDir(book)
-        await materializeRemoteCover(book, tempDir)
-        const compiled = await this.compiler.compile(book, tempDir)
         const outcomes: ExportOutcome[] = []
 
+        // The cover download and the compilation run inside the `try`, so a
+        // failure there still removes the temp directory.
         try {
+            await materializeRemoteCover(book, tempDir)
+            const compiled = await this.compiler.compile(book, tempDir)
             for (const format of formats) {
                 const outputPath = path.join(outputDir, buildOutputFilename(book, format))
                 try {

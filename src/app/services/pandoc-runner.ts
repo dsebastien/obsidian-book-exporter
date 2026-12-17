@@ -279,6 +279,39 @@ export function typstPaper(size: string): string {
 }
 
 /**
+ * The Typst paper the body pages get, so the cover page can use the same one
+ * (the cover is emitted before the template's `set page`, see issue #65).
+ * Order: a `papersize` pinned in `pandoc_extra_args`, then the page size
+ * (per-book override, then setting), then pandoc's Typst template default
+ * `us-letter`.
+ */
+export function resolveTypstPaper(book: ParsedBook, settings: PluginSettings): string {
+    const pinned = variableValue(book.overrides.pandocExtraArgs ?? [], 'papersize')
+    if (pinned !== undefined && pinned.trim().length > 0) return typstPaper(pinned)
+    const pageSize = (book.overrides.pageSize ?? settings.pageSize).trim()
+    return pageSize.length > 0 ? typstPaper(pageSize) : 'us-letter'
+}
+
+/**
+ * Returns the value of a pandoc variable pinned in `extras` as `-V name=value`,
+ * `-Vname=value` or `--variable[=| ]name=value`, or `undefined`. The last one
+ * wins, as in pandoc.
+ */
+function variableValue(extras: string[], name: string): string | undefined {
+    const prefix = `${name}=`
+    let found: string | undefined
+    for (let i = 0; i < extras.length; i++) {
+        const arg = extras[i]!
+        let candidate: string | undefined
+        if (arg === '-V' || arg === '--variable') candidate = extras[i + 1]
+        else if (arg.startsWith('--variable=')) candidate = arg.slice('--variable='.length)
+        else if (arg.startsWith('-V')) candidate = arg.slice(2).trimStart()
+        if (candidate?.startsWith(prefix) === true) found = candidate.slice(prefix.length)
+    }
+    return found
+}
+
+/**
  * Normalises a user-facing paper-size name to a LaTeX `papersize` value
  * (`a4` → `a4paper`, etc. is handled by the template; we only map the US
  * names off Typst's hyphenated form). `us-letter` → `letter`, `us-legal` →

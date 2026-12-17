@@ -153,26 +153,33 @@ describe('CITEPROC_TYPST_FILTER', () => {
     })
 })
 
-describe('buildTypstCoverHeader (issue #29)', () => {
-    it('emits a zero-margin full-bleed image page', () => {
-        const out = buildTypstCoverHeader('cover.png')
-        expect(out).toContain('#page(margin: 0pt)[')
-        expect(out).toContain('#image("cover.png", width: 100%, height: 100%, fit: "cover")')
+describe('buildTypstCoverHeader (issues #29, #65)', () => {
+    it('emits a zero-margin cover page on the book paper, showing the whole image', () => {
+        const out = buildTypstCoverHeader('cover.png', 'a5')
+        // Without an explicit paper the cover page gets Typst's default A4
+        // while the body is on the book paper (issue #65).
+        expect(out).toContain('#page(paper: "a5", margin: 0pt)[')
+        // `contain` never crops a cover whose ratio differs from the page.
+        expect(out).toContain(
+            '#align(center + horizon, image("cover.png", width: 100%, height: 100%, fit: "contain"))'
+        )
+        expect(out).not.toContain('fit: "cover"')
     })
 
     it('escapes quotes and backslashes in the path', () => {
-        const out = buildTypstCoverHeader('a"b\\c.png')
-        expect(out).toContain('#image("a\\"b\\\\c.png"')
+        const out = buildTypstCoverHeader('a"b\\c.png', 'a4')
+        expect(out).toContain('image("a\\"b\\\\c.png"')
     })
 })
 
-describe('buildLatexCoverHeader (issue #29)', () => {
-    it('emits an AtBeginDocument full-bleed eso-pic cover', () => {
+describe('buildLatexCoverHeader (issues #29, #65)', () => {
+    it('emits an AtBeginDocument eso-pic cover, centred, ratio kept', () => {
         const out = buildLatexCoverHeader('cover.png')
         expect(out).toContain('\\usepackage{eso-pic}')
         expect(out).toContain('\\AtBeginDocument{')
+        expect(out).toContain('\\AtPageCenter{')
         expect(out).toContain(
-            '\\includegraphics[width=\\paperwidth,height=\\paperheight]{cover.png}'
+            '\\includegraphics[width=\\paperwidth,height=\\paperheight,keepaspectratio]{cover.png}'
         )
         expect(out).toContain('\\clearpage')
     })
@@ -261,11 +268,12 @@ describe('buildHtmlCss (issue #36)', () => {
         expect(out).not.toContain('.body-matter')
     })
 
-    it('adds a full-bleed cover page that stays out of the numbering', () => {
+    it('adds a zero-margin cover page that stays out of the numbering', () => {
         const out = css({}, { hasFrontMatter: true, hasCover: true })
         expect(out).toContain('@page cover { margin: 0; counter-reset: page 0;')
         expect(out).toContain('.book-cover { page: cover; break-after: page; }')
-        expect(out).toContain('object-fit: cover')
+        // The whole cover shows; a ratio mismatch is never cropped (issue #65).
+        expect(out).toContain('object-fit: contain')
     })
 
     it('translates page setup: size, margin, font size (pt-normalised), line spacing', () => {
@@ -359,5 +367,32 @@ describe('ManuscriptCompiler heading levels (issue #53)', () => {
         // The note's own H2 sits one level below its H2 chapter → H3, which the
         // auto TOC depth (deepest original level = 3) now reaches.
         expect(md).toMatch(/^### Inside heading$/m)
+    })
+    it('emits the part page break as Typst code, not text (issue #65)', async () => {
+        const twoParts: ParsedBook = {
+            ...book,
+            overrides: { pageBreakPerChapter: true },
+            sections: [...book.sections, section(2, 'Part II', { children: [section(3, 'C2')] })]
+        }
+        const md = await compileToText(twoParts, { 'note.md': 'prose' })
+        expect(md).toContain('```{=typst}\n#pagebreak(to: "odd")\n```')
+        expect(md).not.toMatch(/^pagebreak\(/m)
+    })
+
+    it('puts the Typst cover page on the book paper size (issue #65)', async () => {
+        const tempDir = await makeTempDir()
+        const cover = path.join(await makeTempDir(), 'cover.png')
+        await fs.writeFile(cover, 'png', 'utf8')
+        const compiler = new ManuscriptCompiler(appWith({}), DEFAULT_SETTINGS)
+        const result = await compiler.compile(
+            {
+                ...book,
+                overrides: { pageSize: 'A5' },
+                metadata: { ...book.metadata, coverPath: cover }
+            },
+            tempDir
+        )
+        const header = await fs.readFile(result.coverHeaderTypstPath!, 'utf8')
+        expect(header).toContain('#page(paper: "a5", margin: 0pt)[')
     })
 })
