@@ -1,4 +1,6 @@
 import { TFile, type App } from 'obsidian'
+import * as path from 'node:path'
+import { expandHome } from '../../utils/expand-home'
 import type {
     BookExportOverrides,
     BookMetadata,
@@ -219,9 +221,8 @@ export class BookParser {
         if (linked instanceof TFile) {
             return this.toAbsolutePath(linked.path)
         }
-        if (stripped.startsWith('/') || /^[A-Za-z]:[\\/]/.test(stripped)) {
-            return stripped
-        }
+        const absolute = toAbsoluteFsPath(stripped)
+        if (absolute !== undefined) return absolute
         return undefined
     }
 
@@ -252,9 +253,8 @@ export class BookParser {
             return this.toAbsolutePath(linked.path)
         }
 
-        if (stripped.startsWith('/') || /^[A-Za-z]:[\\/]/.test(stripped)) {
-            return stripped
-        }
+        const absolute = toAbsoluteFsPath(stripped)
+        if (absolute !== undefined) return absolute
         return undefined
     }
 
@@ -441,4 +441,16 @@ function trimBlankLines(lines: string[]): string[] {
     while (start < end && lines[start]!.trim().length === 0) start += 1
     while (end > start && lines[end - 1]!.trim().length === 0) end -= 1
     return lines.slice(start, end)
+}
+
+/**
+ * Returns the value as an absolute filesystem path, or `undefined` when it is
+ * not one. A leading `~/` or `~\` is expanded first. Accepts POSIX (`/...`),
+ * drive (`C:\...`, `C:/...`) and UNC (`\\server\share\...`) paths on any
+ * system, because one synced vault serves Windows, Linux and macOS.
+ */
+export function toAbsoluteFsPath(value: string): string | undefined {
+    const expanded = expandHome(value)
+    if (expanded.startsWith('/') || path.win32.isAbsolute(expanded)) return expanded
+    return undefined
 }

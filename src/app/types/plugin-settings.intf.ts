@@ -174,6 +174,12 @@ export interface PluginSettings {
     keepTempFiles: boolean
     /** Verbose console logging. */
     debug: boolean
+    /**
+     * The `main|mono` font pair the load-time Typst font check last warned
+     * about. It warns again only when the pair changes, not at each start.
+     * Internal; not shown in the settings tab.
+     */
+    fontWarningShownFor: string
 }
 
 /**
@@ -219,7 +225,8 @@ export function createDefaultSettings(): PluginSettings {
         defaultFormats: ['epub', 'pdf'],
         openAfterExport: true,
         keepTempFiles: false,
-        debug: false
+        debug: false,
+        fontWarningShownFor: ''
     }
 }
 

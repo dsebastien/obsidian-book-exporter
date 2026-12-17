@@ -8,6 +8,7 @@ import type { PluginSettings } from '../types/plugin-settings.intf'
 import { ManuscriptCompiler, type CompiledManuscript } from './manuscript-compiler'
 import { PandocRunner, buildOutputFilename } from './pandoc-runner'
 import { expandHome } from '../../utils/expand-home'
+import { log } from '../../utils/log'
 
 export { expandHome }
 
@@ -86,7 +87,14 @@ export class BookExporter {
             }
         } finally {
             if (!this.settings.keepTempFiles) {
-                await fs.rm(tempDir, { recursive: true, force: true })
+                // On Windows an antivirus can hold a file for a moment
+                // (EBUSY/EPERM). A failed cleanup must not replace the
+                // outcomes of a finished export with an error.
+                try {
+                    await fs.rm(tempDir, { recursive: true, force: true, maxRetries: 3 })
+                } catch (err) {
+                    log(`Could not remove the temp folder ${tempDir}`, 'warn', err)
+                }
             }
         }
 

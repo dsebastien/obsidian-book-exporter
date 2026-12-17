@@ -17,7 +17,12 @@ import { registerCommands } from './commands/commands'
 import { log, setDebugLogging } from '../utils/log'
 import { probeBinary, resolveEngineBinary, ENGINE_INSTALL_HINT } from '../utils/binary-probe'
 import { buildSpawnEnv, type SpawnEnv } from '../utils/spawn-env'
-import { buildMissingFontMessage, findMissingFonts, listTypstFonts } from '../utils/typst-fonts'
+import {
+    buildMissingFontMessage,
+    decideFontWarning,
+    findMissingFonts,
+    listTypstFonts
+} from '../utils/typst-fonts'
 import { PreviewTempDirs } from '../utils/temp-dirs'
 import { registerWhatsNewView } from './whats-new'
 
@@ -121,10 +126,22 @@ export class BookExporterPlugin extends Plugin {
                 { setting: 'PDF main font', family: settings.defaultMainFont },
                 { setting: 'PDF mono font', family: settings.defaultMonoFont }
             ])
-            if (missing.length === 0) return
-            const message = buildMissingFontMessage(missing)
-            log(message, 'warn')
-            new Notice(message, 10000)
+            const decision = decideFontWarning(
+                missing.length > 0,
+                `${settings.defaultMainFont}|${settings.defaultMonoFont}`,
+                this.settings.fontWarningShownFor
+            )
+            if (missing.length > 0) {
+                const message = buildMissingFontMessage(missing)
+                log(message, 'warn')
+                if (decision.showNotice) new Notice(message, 10000)
+            }
+            const shownFor = decision.shownFor
+            if (this.settings.fontWarningShownFor !== shownFor) {
+                await this.updateSettings((draft) => {
+                    draft.fontWarningShownFor = shownFor
+                })
+            }
         } catch (err) {
             log('Typst font check failed', 'debug', err)
         }
@@ -147,8 +164,14 @@ export class BookExporterPlugin extends Plugin {
         this.settings = produce(createDefaultSettings(), (draft: Draft<PluginSettings>) => {
             if (loaded === null) return
             for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof PluginSettings)[]) {
-                const value = loaded[key]
+                const value: unknown = loaded[key]
                 if (value === undefined) continue
+                // A hand-edited value of the wrong type (`null`, a number for
+                // a path) would crash later on `.trim()`: keep the default.
+                const fallback: unknown = DEFAULT_SETTINGS[key]
+                if (typeof value !== typeof fallback) continue
+                if (Array.isArray(value) !== Array.isArray(fallback)) continue
+                if (value === null) continue
                 ;(draft as Record<string, unknown>)[key] = value
             }
             // Nested: a partial or hand-edited object must not leave a system

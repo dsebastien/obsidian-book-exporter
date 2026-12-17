@@ -114,7 +114,7 @@ A template that is set but can't be used (file not found, wrong extension) shows
 
 Start from pandoc's default template and change it: `pandoc -D typst > book.typ` (or `-D latex`, `-D html`). Keep these parts, or the plugin's features stop working:
 
-- **Cover:** the plugin passes the cover with `--include-in-header` (Typst, LaTeX) or `--include-before-body` (HTML). Your template must keep `$header-includes$` (Typst, LaTeX) or `$include-before$` (HTML).
+- **Cover:** the plugin passes the cover with `--include-in-header` (Typst, LaTeX) or `--include-before-body` (HTML). Your template must keep `$header-includes$` (Typst, LaTeX) or `$include-before$` (HTML). With Typst, the cover page takes the **Page size** setting (or `book_export.page_size`, or a `papersize` in `pandoc_extra_args`). If your template sets its own paper size, set the same size there too, or the cover page will have another size than the book.
 - **Body:** `$body$` carries the chapters, the citations rendered by citeproc, and the plugin's raw `{=typst}` / `{=latex}` / `{=html}` blocks (front-matter numbering, page breaks, image width, line spacing in Typst).
 - **Page setup and fonts:** `papersize`, `margin`, `fontsize`, `mainfont`, `monofont` (and `geometry`, `linestretch` for LaTeX) only apply if your template reads them.
 - **weasyprint:** page setup, numbering and the cover style come from the stylesheet passed with `--css`, so keep the `$for(css)$` link in the HTML template.

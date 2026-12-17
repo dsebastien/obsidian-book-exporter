@@ -62,6 +62,24 @@ describe('default settings', () => {
         expectDefaultsNotFrozen()
     })
 
+    test('loadSettings keeps the default for a stored value of the wrong type', async () => {
+        const plugin = pluginWithStoredData({
+            typstTemplatePath: null,
+            pandocPath: 42,
+            sectionsToSkip: 'Related',
+            defaultFormats: ['pdf'],
+            pageSize: 'a5'
+        })
+
+        await plugin.loadSettings()
+
+        expect(plugin.settings.typstTemplatePath).toBe('')
+        expect(plugin.settings.pandocPath).toBe(DEFAULT_SETTINGS.pandocPath)
+        expect(plugin.settings.sectionsToSkip).toEqual(DEFAULT_SETTINGS.sectionsToSkip)
+        expect(plugin.settings.defaultFormats).toEqual(['pdf'])
+        expect(plugin.settings.pageSize).toBe('a5')
+    })
+
     test('each default settings object is an independent copy', () => {
         const one = createDefaultSettings()
         one.defaultAuthors.push('Someone')

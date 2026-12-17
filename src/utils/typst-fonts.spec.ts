@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'bun:test'
-import { buildMissingFontMessage, findMissingFonts, parseTypstFonts } from './typst-fonts'
+import {
+    buildMissingFontMessage,
+    findMissingFonts,
+    parseTypstFonts,
+    decideFontWarning
+} from './typst-fonts'
 
 describe('parseTypstFonts (issue #34)', () => {
     it('reads one family per line, lowercased', () => {
@@ -71,5 +76,26 @@ describe('buildMissingFontMessage', () => {
         expect(message).toContain('"Liberation Mono" (PDF mono font)')
         expect(message).toContain('PDF main font / PDF mono font')
         expect(message).toContain('typst fonts')
+    })
+})
+
+describe('decideFontWarning', () => {
+    it('shows the Notice the first time a font pair is missing', () => {
+        expect(decideFontWarning(true, 'A|B', '')).toEqual({ showNotice: true, shownFor: 'A|B' })
+    })
+
+    it('does not show it again at the next start for the same pair', () => {
+        expect(decideFontWarning(true, 'A|B', 'A|B')).toEqual({
+            showNotice: false,
+            shownFor: 'A|B'
+        })
+    })
+
+    it('shows it again when the font pair changes', () => {
+        expect(decideFontWarning(true, 'A|C', 'A|B').showNotice).toBe(true)
+    })
+
+    it('clears the stored pair when no font is missing', () => {
+        expect(decideFontWarning(false, 'A|B', 'A|B')).toEqual({ showNotice: false, shownFor: '' })
     })
 })

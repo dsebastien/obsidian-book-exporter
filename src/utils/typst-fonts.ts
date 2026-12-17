@@ -59,3 +59,18 @@ export async function listTypstFonts(
     if (!result.ok) return null
     return parseTypstFonts(result.stdout)
 }
+
+/**
+ * Whether the load-time font check shows its Notice, and the font pair to
+ * store as warned. A Notice at every start would nag users who never export a
+ * PDF, so it shows once per `main|mono` pair. When nothing is missing the
+ * stored pair is cleared, so a font that goes missing again warns again.
+ */
+export function decideFontWarning(
+    hasMissing: boolean,
+    pair: string,
+    shownFor: string
+): { showNotice: boolean; shownFor: string } {
+    if (!hasMissing) return { showNotice: false, shownFor: '' }
+    return { showNotice: shownFor !== pair, shownFor: pair }
+}

@@ -308,8 +308,9 @@ export function resolveTypstPaper(book: ParsedBook, settings: PluginSettings): s
 }
 
 /**
- * Returns the value of a pandoc variable pinned in `extras` as `-V name=value`,
- * `-Vname=value` or `--variable[=| ]name=value`, or `undefined`. The last one
+ * Returns the value of a pandoc variable or metadata field pinned in `extras`
+ * as `-V name=value`, `-Vname=value`, `--variable[=| ]name=value` or the `-M` /
+ * `--metadata` forms, or `undefined`. The last one
  * wins, as in pandoc.
  */
 function variableValue(extras: string[], name: string): string | undefined {
@@ -318,9 +319,11 @@ function variableValue(extras: string[], name: string): string | undefined {
     for (let i = 0; i < extras.length; i++) {
         const arg = extras[i]!
         let candidate: string | undefined
-        if (arg === '-V' || arg === '--variable') candidate = extras[i + 1]
+        if (arg === '-V' || arg === '--variable' || arg === '-M' || arg === '--metadata')
+            candidate = extras[i + 1]
         else if (arg.startsWith('--variable=')) candidate = arg.slice('--variable='.length)
-        else if (arg.startsWith('-V')) candidate = arg.slice(2).trimStart()
+        else if (arg.startsWith('--metadata=')) candidate = arg.slice('--metadata='.length)
+        else if (arg.startsWith('-V') || arg.startsWith('-M')) candidate = arg.slice(2).trimStart()
         if (candidate?.startsWith(prefix) === true) found = candidate.slice(prefix.length)
     }
     return found

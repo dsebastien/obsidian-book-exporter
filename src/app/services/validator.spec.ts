@@ -128,7 +128,7 @@ describe('BookValidator PDF template (issue #39)', () => {
         expect(report.hasErrors).toBe(false)
         expect(
             report.issues.some(
-                (i) => i.level === 'warning' && i.message.includes('Template file not found')
+                (i) => i.level === 'warning' && i.message.includes('PDF template file not found')
             )
         ).toBe(true)
     })

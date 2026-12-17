@@ -103,13 +103,13 @@ export function resolvePdfTemplate(
         if (bookFamily !== family) {
             issues.push({
                 level: 'warning',
-                message: `Template "${bookSource}" is ignored: the PDF engine is ${engine}, which needs a ${expects} template.`,
+                message: `PDF template "${bookSource}" is ignored: the PDF engine is ${engine}, which needs a ${expects} template.`,
                 location: bookPath ?? bookSource
             })
         } else if (bookPath === undefined || !fileExists(bookPath)) {
             issues.push({
                 level: 'warning',
-                message: `Template file not found — it is ignored: ${bookSource}`,
+                message: `PDF template file not found — it is ignored: ${bookSource}`,
                 location: bookPath ?? bookSource
             })
         } else {

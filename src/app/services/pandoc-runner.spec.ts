@@ -251,6 +251,9 @@ describe('resolveTypstPaper (issue #65)', () => {
         expect(
             resolveTypstPaper(makeBook({ pandocExtraArgs: ['-Vpapersize=a6'] }), makeSettings())
         ).toBe('a6')
+        expect(
+            resolveTypstPaper(makeBook({ pandocExtraArgs: ['-M', 'papersize=a3'] }), makeSettings())
+        ).toBe('a3')
     })
 })
 

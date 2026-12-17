@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import { TFile, type App } from 'obsidian'
-import { BookParser } from './book-parser'
+import * as os from 'node:os'
+import * as path from 'node:path'
+import { BookParser, toAbsoluteFsPath } from './book-parser'
 import { DEFAULT_SETTINGS } from '../types/plugin-settings.intf'
 
 function makeFile(p: string): TFile {
@@ -184,5 +186,24 @@ describe('BookParser book_export.template (issue #39)', () => {
         const book = await parserWithVault('missing.typ', []).parse(makeFile('Book.md'))
         expect(book.overrides.templateSource).toBe('missing.typ')
         expect(book.overrides.templatePath).toBeUndefined()
+    })
+})
+
+describe('toAbsoluteFsPath', () => {
+    it('accepts POSIX, drive and UNC paths', () => {
+        expect(toAbsoluteFsPath('/srv/book.typ')).toBe('/srv/book.typ')
+        expect(toAbsoluteFsPath('C:\\Templates\\book.typ')).toBe('C:\\Templates\\book.typ')
+        expect(toAbsoluteFsPath('C:/Templates/book.typ')).toBe('C:/Templates/book.typ')
+        expect(toAbsoluteFsPath('\\\\server\\share\\book.typ')).toBe('\\\\server\\share\\book.typ')
+    })
+
+    it('expands ~/ and ~\\ to the home directory', () => {
+        expect(toAbsoluteFsPath('~/T/book.typ')).toBe(path.join(os.homedir(), 'T/book.typ'))
+        expect(toAbsoluteFsPath('~\\T\\book.typ')).toBe(path.join(os.homedir(), 'T\\book.typ'))
+    })
+
+    it('rejects relative paths', () => {
+        expect(toAbsoluteFsPath('Templates/book.typ')).toBeUndefined()
+        expect(toAbsoluteFsPath('C:book.typ')).toBeUndefined()
     })
 })

@@ -126,6 +126,11 @@ describe.skipIf(skip)('end-to-end export of example-vault (real pandoc + typst)'
             )
             expect(failures).toEqual([])
             expect(outcomes.map((o) => o.format)).toEqual(['epub', 'pdf'])
+            // Typst only warns on a missing font and falls back (issue #34).
+            const pdfOutcome = outcomes.find((o) => o.format === 'pdf')
+            expect(pdfOutcome?.ok === true ? (pdfOutcome.stderr ?? '') : '').not.toContain(
+                'unknown font family'
+            )
 
             const epub = await readOutput(outcomes, 'epub')
             // An EPUB is a zip archive.
