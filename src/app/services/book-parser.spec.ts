@@ -13,13 +13,17 @@ function makeFile(p: string): TFile {
 
 /**
  * Builds a BookParser over a mock vault. `links` maps a wikilink target to the
- * resolved note path; `frontmatter` is the manifest note's frontmatter.
+ * resolved note path; `frontmatter` is the manifest note's frontmatter;
+ * `files` are the vault-relative paths the vault holds, under the absolute
+ * root `/vault`.
  */
 function makeParser(
     raw: string,
     frontmatter: Record<string, unknown> = {},
-    links: Record<string, string> = {}
+    links: Record<string, string> = {},
+    files: string[] = []
 ): BookParser {
+    const present = new Set(files)
     const app = {
         metadataCache: {
             getFileCache: () => ({ frontmatter }),
@@ -27,7 +31,10 @@ function makeParser(
                 lp in links ? makeFile(links[lp]!) : null
         },
         vault: {
-            cachedRead: () => Promise.resolve(raw)
+            cachedRead: () => Promise.resolve(raw),
+            getAbstractFileByPath: (p: string): TFile | null =>
+                present.has(p) ? makeFile(p) : null,
+            adapter: { getFullPath: (p: string): string => `/vault/${p}` }
         }
     } as unknown as App
     return new BookParser(app, DEFAULT_SETTINGS)
@@ -140,5 +147,42 @@ describe('BookParser overrides', () => {
         expect(book.overrides.pageMargin).toBe('2cm')
         expect(book.overrides.lineSpacing).toBe('1.5')
         expect(book.overrides.baseFontSize).toBe('12')
+    })
+})
+
+describe('BookParser book_export.template (issue #39)', () => {
+    const parserWithVault = (
+        template: string,
+        files: string[],
+        links: Record<string, string> = {}
+    ): BookParser => makeParser('## S\n- [[N]]', { book_export: { template } }, links, files)
+
+    it('resolves a vault-relative path to an absolute path', async () => {
+        const book = await parserWithVault('Templates/book.typ', ['Templates/book.typ']).parse(
+            makeFile('Book.md')
+        )
+        expect(book.overrides.templateSource).toBe('Templates/book.typ')
+        expect(book.overrides.templatePath).toBe('/vault/Templates/book.typ')
+    })
+
+    it('resolves a wikilink', async () => {
+        const book = await parserWithVault('[[book.typ]]', [], {
+            'book.typ': 'Templates/book.typ'
+        }).parse(makeFile('Book.md'))
+        expect(book.overrides.templateSource).toBe('book.typ')
+        expect(book.overrides.templatePath).toBe('/vault/Templates/book.typ')
+    })
+
+    it('keeps an absolute path', async () => {
+        const book = await parserWithVault('/srv/templates/book.latex', []).parse(
+            makeFile('Book.md')
+        )
+        expect(book.overrides.templatePath).toBe('/srv/templates/book.latex')
+    })
+
+    it('keeps the source but no path when the template does not resolve', async () => {
+        const book = await parserWithVault('missing.typ', []).parse(makeFile('Book.md'))
+        expect(book.overrides.templateSource).toBe('missing.typ')
+        expect(book.overrides.templatePath).toBeUndefined()
     })
 })

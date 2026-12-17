@@ -43,7 +43,8 @@ For the full list of failure signatures and fixes, see the [Troubleshooting sect
 - **Per-book output folders.** Keep finalised exports next to the project: `book_export.output_dir: "30 Areas/Books/My Book/Exports"`.
 - **Tune the page.** Set `page_size`, `margin`, `line_spacing`, and `base_font_size` (globally or per book) instead of hand-writing `pandoc_extra_args`. They're translated to the right mechanism for whichever engine you use.
 - **Front matter numbering.** List your foreword/preface sections in `book_export.front_matter_sections` to get lowercase-roman page numbers up front and a clean reset to `1` where the body begins.
-- **Pandoc filters and templates.** Pass them through `book_export.pandoc_extra_args` (`--lua-filter=…`, `--template=…`). They run verbatim after the plugin's own arguments — and override the plugin's page-setup/font args when they set the same variable.
+- **Custom PDF templates.** Set `book_export.template` or **Settings → PDF templates** to use your own Typst, LaTeX or HTML template. See [Custom PDF templates](configuration.md#custom-pdf-templates) for what a template must keep.
+- **Pandoc filters.** Pass them through `book_export.pandoc_extra_args` (`--lua-filter=…`). They run verbatim after the plugin's own arguments — and override the plugin's page-setup/font args when they set the same variable.
 
 ## Troubleshooting
 

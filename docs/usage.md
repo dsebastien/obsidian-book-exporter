@@ -114,3 +114,4 @@ Beyond the command palette, you can export without leaving the note: click the *
 7. Applies **page setup** (page size, margin, line spacing, base font size) from settings or per-book overrides, translated to the right mechanism per engine.
 8. Injects a small Typst preamble that styles block quotes (left rule, italicized body) so quotes render cleanly in PDF without LaTeX. Pandoc's `+smart` reader extension also turns straight quotes into curly quotes throughout.
 9. Hands the result to Pandoc with a generated YAML metadata file (avoids escaping issues with non-ASCII titles).
+10. For PDF, passes your **custom template** when one is set (`book_export.template` or **Settings → PDF templates**) with `--template=<path>`. A custom template must keep `$header-includes$` / `$include-before$` (the cover), `$body$`, and the page-setup and font variables it wants to honour. See [Custom PDF templates](configuration.md#custom-pdf-templates).

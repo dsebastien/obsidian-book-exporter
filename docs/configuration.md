@@ -32,6 +32,9 @@ Two layers: **plugin settings** (apply to every book) and **per-book overrides**
 | Line spacing               | string     | (empty)                                               | Unitless multiple (`1.5`). LaTeX `setspace`, Typst `par(leading)`, weasyprint `line-height`. Empty = single. Per-book override: `book_export.line_spacing`.                                                                                                                                                                                           |
 | Base font size             | string     | (empty)                                               | Body font size (`11pt`; a bare number gets `pt` appended). Forwarded as `-V fontsize=…` (Typst/LaTeX) or CSS `font-size` (weasyprint). Note: standard LaTeX classes only honour 10/11/12pt. Per-book override: `book_export.base_font_size`.                                                                                                          |
 | Number sections            | boolean    | false                                                 | Forwards `--number-sections` — headings get hierarchical numbers (`1`, `1.1`, `1.1.1`, …). Per-book override: `book_export.number_sections`.                                                                                                                                                                                                          |
+| Typst template             | string     | (empty)                                               | Optional absolute path (`~` expanded) to a pandoc Typst template (`.typ`). Forwarded as `--template=<path>` for PDF exports when the engine is `typst`. See [Custom PDF templates](#custom-pdf-templates).                                                                                                                                            |
+| LaTeX template             | string     | (empty)                                               | Same, for `xelatex` / `tectonic` (`.tex` or `.latex`).                                                                                                                                                                                                                                                                                                |
+| HTML template              | string     | (empty)                                               | Same, for `weasyprint` (`.html` or `.htm`).                                                                                                                                                                                                                                                                                                           |
 | Include TOC by default     | boolean    | true                                                  | Adds `--toc` to Pandoc.                                                                                                                                                                                                                                                                                                                               |
 | Auto TOC depth             | boolean    | true                                                  | When on, the TOC depth is derived from the deepest heading level actually present in the manifest (parts + chapters → 3, flat chapters → 2). Disable to use the static fallback. Per-book `book_export.toc_depth` always wins.                                                                                                                        |
 | TOC depth (fallback)       | integer    | 2                                                     | `--toc-depth=N`. Used only when **Auto TOC depth** is off, or when the manifest has no parseable heading.                                                                                                                                                                                                                                             |
@@ -41,7 +44,7 @@ Two layers: **plugin settings** (apply to every book) and **per-book overrides**
 
 ### Paths on Windows, Linux and macOS
 
-Obsidian syncs plugin settings between your devices. That's a problem for paths: `C:\Program Files\Pandoc\pandoc.exe` works on Windows and fails on Linux (and the other way around). So each path setting has one value per system (Windows, Linux, macOS): **Pandoc path**, **PDF engine path**, **Extra PATH directories** and **Default output folder**.
+Obsidian syncs plugin settings between your devices. That's a problem for paths: `C:\Program Files\Pandoc\pandoc.exe` works on Windows and fails on Linux (and the other way around). So each path setting has one value per system (Windows, Linux, macOS): **Pandoc path**, **PDF engine path**, **Extra PATH directories**, **Default output folder** and the three **PDF templates**.
 
 - In **External tools** and **Output**, the rows for the system of this device come first, e.g. **Pandoc path on Windows (this device)**.
 - **Paths on other systems** opens a page with the rows of your other systems. You can fill them in from any device.
@@ -68,6 +71,7 @@ book_export:
     margin: 2cm
     line_spacing: 1.5
     base_font_size: 11pt
+    template: 'Templates/book.typ'
     pandoc_extra_args:
         - --top-level-division=chapter
         - --resource-path=.
@@ -89,7 +93,31 @@ book_export:
 | `margin`                 | string          | Uniform page margin with a unit (`2cm`, `1in`). Overrides the **Page margin** setting.                                                                                                                                                                                                                                                                                                                      |
 | `line_spacing`           | string          | Unitless line-spacing multiple (`1.5`). Overrides the **Line spacing** setting.                                                                                                                                                                                                                                                                                                                             |
 | `base_font_size`         | string          | Body font size (`11pt`; bare numbers get `pt`). Overrides the **Base font size** setting.                                                                                                                                                                                                                                                                                                                   |
+| `template`               | string          | Pandoc template for this book's PDF: vault-relative path, `[[wikilink]]`, or absolute path (like `bibliography:`). Used only when its extension matches the PDF engine (`.typ` for typst, `.tex`/`.latex` for xelatex/tectonic, `.html`/`.htm` for weasyprint); otherwise it is ignored with a warning. Wins over the global template setting.                                                              |
 | `pandoc_extra_args`      | list of strings | Extra arguments forwarded to Pandoc verbatim. **Always win** over the plugin's own page-setup / font args.                                                                                                                                                                                                                                                                                                  |
+
+## Custom PDF templates
+
+Pandoc renders a PDF through a template: one for Typst, one for LaTeX (xelatex, tectonic), one for HTML (weasyprint). By default the plugin uses pandoc's own. To take full control of the title page, headers, footers and page geometry, give it your own:
+
+- **Per book:** `book_export.template` (see above).
+- **For every book:** **Settings → Book Exporter → PDF templates**, one per engine family. Like the other paths, each has one value per system.
+
+Which template is used for a PDF export:
+
+1. If `pandoc_extra_args` has `--template`, that one. The plugin adds nothing.
+2. Else the book's `template`, when its extension matches the engine and the file exists.
+3. Else the template setting for the engine's family, when the file exists.
+4. Else pandoc's default.
+
+A template that is set but can't be used (file not found, wrong extension) shows a warning when you export or validate, and the next step in the list applies. EPUB exports never use these templates.
+
+Start from pandoc's default template and change it: `pandoc -D typst > book.typ` (or `-D latex`, `-D html`). Keep these parts, or the plugin's features stop working:
+
+- **Cover:** the plugin passes the cover with `--include-in-header` (Typst, LaTeX) or `--include-before-body` (HTML). Your template must keep `$header-includes$` (Typst, LaTeX) or `$include-before$` (HTML).
+- **Body:** `$body$` carries the chapters, the citations rendered by citeproc, and the plugin's raw `{=typst}` / `{=latex}` / `{=html}` blocks (front-matter numbering, page breaks, image width, line spacing in Typst).
+- **Page setup and fonts:** `papersize`, `margin`, `fontsize`, `mainfont`, `monofont` (and `geometry`, `linestretch` for LaTeX) only apply if your template reads them.
+- **weasyprint:** page setup, numbering and the cover style come from the stylesheet passed with `--css`, so keep the `$for(css)$` link in the HTML template.
 
 ## Where files go
 

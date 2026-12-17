@@ -2,12 +2,14 @@ import { TFile, type App } from 'obsidian'
 import { existsSync } from 'node:fs'
 import type { BookSection, ParsedBook } from '../domain/book-manifest.intf'
 import type { ValidationIssue, ValidationReport } from '../domain/export-options.intf'
+import { DEFAULT_SETTINGS, type PluginSettings } from '../types/plugin-settings.intf'
+import { resolvePdfTemplate } from './pdf-template'
 
 /**
  * Quality gate before any export. Verifies that the parsed book has the
  * minimum metadata, at least one section, that every wikilink in the manifest
  * points to a real note in the vault, and that any configured citation files
- * exist on disk.
+ * exist on disk, and that a configured PDF template applies.
  *
  * `fileExists` is injectable so the citation-file check can be unit-tested
  * without touching the filesystem; it defaults to `fs.existsSync`.
@@ -15,7 +17,9 @@ import type { ValidationIssue, ValidationReport } from '../domain/export-options
 export class BookValidator {
     constructor(
         private readonly app: App,
-        private readonly fileExists: (path: string) => boolean = existsSync
+        private readonly fileExists: (path: string) => boolean = existsSync,
+        /** Effective settings of this system; used to resolve the PDF template. */
+        private readonly settings: PluginSettings = DEFAULT_SETTINGS
     ) {}
 
     validate(book: ParsedBook): ValidationReport {
@@ -57,6 +61,11 @@ export class BookValidator {
                 location: cslPath
             })
         }
+
+        // A configured PDF template that would be skipped (wrong extension for
+        // the engine, missing file) is a warning: the export falls back to the
+        // next template level. Same resolution as the runner. See issue #39.
+        issues.push(...resolvePdfTemplate(book, this.settings, this.fileExists).issues)
 
         // `references` keys by `filePath` and accumulates the section
         // breadcrumbs the path appears under. Used at the end to flag

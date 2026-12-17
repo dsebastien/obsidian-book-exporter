@@ -36,10 +36,8 @@ describe('normalizePlatformPaths', () => {
             plan9: { pandocPath: '/bin/pandoc' }
         })
         expect(result.windows).toEqual({
-            pandocPath: 'C:/Pandoc/pandoc.exe',
-            pdfEnginePath: '',
-            extraPath: '',
-            defaultOutputDir: ''
+            ...createEmptyPlatformPaths().windows,
+            pandocPath: 'C:/Pandoc/pandoc.exe'
         })
         expect(result.linux).toEqual(createEmptyPlatformPaths().linux)
         expect(Object.keys(result)).toEqual(['windows', 'linux', 'macos'])

@@ -449,3 +449,59 @@ describe('findUnknownFonts (issue #34)', () => {
         expect(findUnknownFonts('warning: something else')).toEqual([])
     })
 })
+
+describe('buildArgs custom template (issue #39)', () => {
+    const template = (args: string[]): string[] => args.filter((a) => a.startsWith('--template'))
+
+    it('emits no --template when none is configured', () => {
+        const runner = new PandocRunner(makeSettings(), () => true)
+        const args = buildArgs(runner, 'pdf', makeBook(), makeCompiled(), '/out/book.pdf')
+        expect(template(args)).toEqual([])
+    })
+
+    it('forwards the global template of the engine family for PDF', () => {
+        const runner = new PandocRunner(
+            makeSettings({ typstTemplatePath: '/t/book.typ', latexTemplatePath: '/t/book.latex' }),
+            () => true
+        )
+        const typst = buildArgs(runner, 'pdf', makeBook(), makeCompiled(), '/out/book.pdf')
+        expect(template(typst)).toEqual(['--template=/t/book.typ'])
+        const latex = buildArgs(
+            runner,
+            'pdf',
+            makeBook({ pdfEngine: 'tectonic' }),
+            makeCompiled(),
+            '/out/book.pdf'
+        )
+        expect(template(latex)).toEqual(['--template=/t/book.latex'])
+    })
+
+    it('prefers the per-book template', () => {
+        const runner = new PandocRunner(makeSettings({ typstTemplatePath: '/t/g.typ' }), () => true)
+        const book = makeBook({ templateSource: 'b.typ', templatePath: '/v/b.typ' })
+        const args = buildArgs(runner, 'pdf', book, makeCompiled(), '/out/book.pdf')
+        expect(template(args)).toEqual(['--template=/v/b.typ'])
+    })
+
+    it('never adds a template to EPUB', () => {
+        const runner = new PandocRunner(makeSettings({ typstTemplatePath: '/t/g.typ' }), () => true)
+        const args = buildArgs(runner, 'epub', makeBook(), makeCompiled(), '/out/book.epub')
+        expect(template(args)).toEqual([])
+    })
+
+    it('emits nothing of its own when pandoc_extra_args pins --template', () => {
+        const runner = new PandocRunner(makeSettings({ typstTemplatePath: '/t/g.typ' }), () => true)
+        const book = makeBook({ pandocExtraArgs: ['--template=/mine.typ'] })
+        const args = buildArgs(runner, 'pdf', book, makeCompiled(), '/out/book.pdf')
+        expect(template(args)).toEqual(['--template=/mine.typ'])
+    })
+
+    it('skips a template file that does not exist', () => {
+        const runner = new PandocRunner(
+            makeSettings({ typstTemplatePath: '/t/g.typ' }),
+            () => false
+        )
+        const args = buildArgs(runner, 'pdf', makeBook(), makeCompiled(), '/out/book.pdf')
+        expect(template(args)).toEqual([])
+    })
+})

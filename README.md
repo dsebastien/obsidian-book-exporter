@@ -45,6 +45,7 @@ book_export:
     margin: 2cm # uniform page margin (with unit)
     line_spacing: 1.5 # unitless multiple
     base_font_size: 11pt # bare numbers get `pt` appended
+    template: 'Templates/book.typ' # optional custom pandoc template for the PDF
 ---
 
 # The Context Layer

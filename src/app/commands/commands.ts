@@ -270,7 +270,7 @@ async function runValidate(ctx: CommandContext): Promise<void> {
     const file = activeBookFile(ctx)
     if (file === null) return
     const parser = new BookParser(ctx.app, ctx.plugin.effectiveSettings())
-    const validator = new BookValidator(ctx.app)
+    const validator = new BookValidator(ctx.app, undefined, ctx.plugin.effectiveSettings())
     try {
         const book = await parser.parse(file)
         const report = validator.validate(book)
@@ -308,7 +308,7 @@ async function prepareBook(
     if (file === null) return null
 
     const parser = new BookParser(ctx.app, ctx.plugin.effectiveSettings())
-    const validator = new BookValidator(ctx.app)
+    const validator = new BookValidator(ctx.app, undefined, ctx.plugin.effectiveSettings())
     try {
         const book = await parser.parse(file)
         const report = validator.validate(book)

@@ -88,7 +88,10 @@ describe('per-system paths', () => {
             pandocPath: 'C:/Pandoc/pandoc.exe',
             pdfEnginePath: '',
             extraPath: '',
-            defaultOutputDir: ''
+            defaultOutputDir: '',
+            typstTemplatePath: '',
+            latexTemplatePath: '',
+            htmlTemplatePath: ''
         })
         expect(plugin.settings.platformPaths.linux.pandocPath).toBe('')
         expect(plugin.settings.platformPaths.macos.defaultOutputDir).toBe('')

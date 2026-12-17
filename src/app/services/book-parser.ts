@@ -45,6 +45,10 @@ export class BookParser {
         const body = stripFrontmatter(raw)
 
         const overrides = extractOverrides(fm)
+        if (overrides.templateSource !== undefined) {
+            const templatePath = this.resolveLocalPath(overrides.templateSource, file)
+            if (templatePath !== undefined) overrides.templatePath = templatePath
+        }
         const skip = overrides.sectionsToSkip ?? this.settings.sectionsToSkip
         const cleanBody = stripSkippedSections(body, skip)
 
@@ -192,8 +196,8 @@ export class BookParser {
     }
 
     /**
-     * Resolves a frontmatter path-like value (used by `bibliography:` and
-     * `csl:`) into an absolute filesystem path. Accepts: vault-relative
+     * Resolves a frontmatter path-like value (used by `bibliography:`,
+     * `csl:` and `book_export.template`) into an absolute filesystem path. Accepts: vault-relative
      * paths, absolute paths, and Obsidian `[[wikilinks]]`. URLs are NOT
      * supported here — citation resources need to be local files for
      * pandoc-citeproc to read. Returns `undefined` when the value is
@@ -351,6 +355,11 @@ function extractOverrides(fm: Record<string, unknown>): BookExportOverrides {
 
     const frontMatter = asStringList(r['front_matter_sections'])
     if (frontMatter.length > 0) overrides.frontMatterSections = frontMatter
+
+    const template = asString(r['template'])
+        ?.replace(/^\[\[|\]\]$/g, '')
+        .trim()
+    if (template !== undefined && template.length > 0) overrides.templateSource = template
 
     return overrides
 }

@@ -18,6 +18,7 @@ Write a book inside an Obsidian vault — one **manifest note** lists the table 
 - **Validation before export.** Missing chapters, broken wikilinks, and missing required metadata are surfaced with a clear report — no half-baked exports.
 - **Per-book overrides.** A `book_export:` block in the manifest's frontmatter overrides plugin-level defaults (output folder, PDF engine, formats, TOC depth, page-break behaviour, extra Pandoc flags).
 - **Page setup.** Page size, margins, line spacing, and base font size — globally or per book, translated to the right mechanism for each PDF engine.
+- **Custom PDF templates.** Use your own pandoc Typst, LaTeX or HTML template — globally or per book.
 - **Front matter & full-bleed cover.** Roman-numbered front matter with a clean reset to page 1, and a cover image that fills the first page (PDF) or becomes the EPUB cover.
 - **Quick to reach.** Export from the command palette, a ribbon icon, or a note's right-click menu.
 - **Manuscript preview.** A dedicated command writes the compiled `.md` and opens it — useful for checking what Pandoc will see.

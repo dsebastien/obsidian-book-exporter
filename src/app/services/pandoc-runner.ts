@@ -1,10 +1,12 @@
 import { spawn } from 'node:child_process'
 import * as path from 'node:path'
-import { promises as fs } from 'node:fs'
+import { existsSync, promises as fs } from 'node:fs'
 import type { ExportFormat, ParsedBook, PdfEngine } from '../domain/book-manifest.intf'
 import type { PluginSettings } from '../types/plugin-settings.intf'
 import type { CompiledManuscript } from './manuscript-compiler'
 import { buildSpawnEnv, type SpawnEnv } from '../../utils/spawn-env'
+import { definesArg } from './pandoc-args'
+import { resolvePdfTemplate } from './pdf-template'
 
 export interface PandocResult {
     outputPath: string
@@ -17,7 +19,14 @@ export interface PandocResult {
  * settings (defaults to relying on `$PATH`).
  */
 export class PandocRunner {
-    constructor(private readonly settings: PluginSettings) {}
+    /**
+     * `fileExists` is injectable so the template resolution can be tested
+     * without touching the filesystem; it defaults to `fs.existsSync`.
+     */
+    constructor(
+        private readonly settings: PluginSettings,
+        private readonly fileExists: (p: string) => boolean = existsSync
+    ) {}
 
     async run(
         format: ExportFormat,
@@ -115,6 +124,12 @@ export class PandocRunner {
                 args.push('-V', `monofont=${this.settings.defaultMonoFont}`)
             }
             pushPageSetupArgs(args, engine, book, this.settings)
+            // Custom pandoc template (issue #39): per-book, else the global
+            // one of the engine's family. Nothing when `pandoc_extra_args`
+            // pins `--template`. Skipped templates are reported by the
+            // validator, which runs the same resolution.
+            const template = resolvePdfTemplate(book, this.settings, this.fileExists)
+            if (template.path !== null) args.push(`--template=${template.path}`)
         }
 
         if (book.overrides.pandocExtraArgs !== undefined) {
@@ -313,19 +328,6 @@ export function pickPdfEngineArg(
     const engineLower = engine.toLowerCase()
     if (base === engineLower || base.startsWith(`${engineLower}.`)) return configured
     return engine
-}
-
-/**
- * Mirrors `definesVar` but for top-level pandoc flags (e.g. `--pdf-engine`).
- * Matches both `--flag value` and `--flag=value` forms.
- */
-function definesArg(extras: string[], flag: string): boolean {
-    const long = `--${flag}`
-    const equals = `${long}=`
-    for (const arg of extras) {
-        if (arg === long || arg.startsWith(equals)) return true
-    }
-    return false
 }
 
 function slugify(value: string): string {
