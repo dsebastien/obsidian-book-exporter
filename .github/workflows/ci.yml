@@ -62,3 +62,69 @@ jobs:
 
             - name: Format check
               run: bun run format:check
+
+    # End-to-end smoke test (issue #42): exports example-vault/ to EPUB and PDF
+    # with the real pandoc and typst (bun run test:e2e). A separate job keeps
+    # the ci job free of external tools. BOOK_EXPORTER_E2E=1 turns a missing
+    # tool into a failure instead of a skip. Versions are pinned and checked
+    # against the release digests; bump the version and the SHA-256 together.
+    e2e:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        env:
+            PANDOC_VERSION: '3.13'
+            PANDOC_SHA256: 7e3736f255090296ca5d1a14291a76b9b3c43cd385011b1621a4d0c16091a70f
+            TYPST_VERSION: '0.15.1'
+            TYPST_SHA256: a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c
+
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v6
+
+            - name: Setup Bun
+              uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version-file: package.json
+
+            - name: Install dependencies
+              run: bun install --frozen-lockfile
+
+            - name: Cache pandoc and typst
+              id: tools-cache
+              uses: actions/cache@v6
+              with:
+                  path: ~/.cache/book-exporter-e2e
+                  key: e2e-tools-${{ runner.os }}-pandoc-${{ env.PANDOC_VERSION }}-typst-${{ env.TYPST_VERSION }}
+
+            - name: Download pandoc and typst
+              if: steps.tools-cache.outputs.cache-hit != 'true'
+              run: |
+                  set -euo pipefail
+                  TOOLS_DIR="$HOME/.cache/book-exporter-e2e"
+                  mkdir -p "$TOOLS_DIR"
+                  cd "$TOOLS_DIR"
+                  deb="pandoc-${PANDOC_VERSION}-1-amd64.deb"
+                  curl -fsSL --retry 3 -o "$deb" \
+                      "https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/${deb}"
+                  echo "${PANDOC_SHA256}  ${deb}" | sha256sum -c -
+                  tarball="typst-x86_64-unknown-linux-musl.tar.xz"
+                  curl -fsSL --retry 3 -o "$tarball" \
+                      "https://github.com/typst/typst/releases/download/v${TYPST_VERSION}/${tarball}"
+                  echo "${TYPST_SHA256}  ${tarball}" | sha256sum -c -
+                  tar -xJf "$tarball" --strip-components=1 -C "$TOOLS_DIR" typst-x86_64-unknown-linux-musl/typst
+                  rm "$tarball"
+
+            - name: Install pandoc and typst
+              run: |
+                  set -euo pipefail
+                  TOOLS_DIR="$HOME/.cache/book-exporter-e2e"
+                  sudo dpkg -i "$TOOLS_DIR/pandoc-${PANDOC_VERSION}-1-amd64.deb"
+                  echo "$TOOLS_DIR" >> "$GITHUB_PATH"
+
+            - name: Show tool versions
+              run: pandoc --version | sed -n 1p && typst --version
+
+            - name: End-to-end export test
+              run: bun run test:e2e
+              env:
+                  BOOK_EXPORTER_E2E: '1'

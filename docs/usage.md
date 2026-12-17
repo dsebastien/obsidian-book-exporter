@@ -9,6 +9,8 @@ nav_order: 2
 
 Any Markdown note can be a book manifest. Put metadata in the frontmatter, structure the body with headings and bulleted wikilinks. **No specific tag, folder or filename is required.**
 
+To start from a working book, use the [example vault](https://github.com/dsebastien/obsidian-book-exporter/tree/main/example-vault): a manifest, three chapters, a cover, an image and a citation with its bibliography. It exports to EPUB and PDF as it is; its README explains the steps.
+
 ```markdown
 ---
 title: The Context Layer
