@@ -76,6 +76,8 @@ describe('buildMissingFontMessage', () => {
         expect(message).toContain('"Liberation Mono" (PDF mono font)')
         expect(message).toContain('PDF main font / PDF mono font')
         expect(message).toContain('typst fonts')
+        // `log` adds the plugin name; the message must not repeat it.
+        expect(message.startsWith('Typst cannot find')).toBe(true)
     })
 })
 
